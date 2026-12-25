@@ -2,7 +2,9 @@
 package main
 
 import (
+	"bufio"
 	"context"
+	"encoding/json"
 	"fmt"
 	"io"
 	"net"
@@ -14,6 +16,7 @@ import (
 	"regexp"
 	"runtime"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 )
@@ -26,7 +29,7 @@ const base = "https://www.redecanaishd.win"
 var site = regexp.MustCompile(`^(www\.)?redecanaishd\.(center|win|diy)$`)
 var pathRE = regexp.MustCompile(`^/(filmes|series)/online/[A-Za-z0-9_./%-]+$`)
 var digits = regexp.MustCompile(`^[0-9]{1,10}$`)
-var assets = regexp.MustCompile(`^/(index\.html|app\.js|menus\.js|core\.js|bridge\.js|queue\.js|repositories\.js|cinema\.css|hls\.light\.min\.js|media/([1-4]\.(mp4|jpg)|posters\.png))$`)
+var assets = regexp.MustCompile(`^/(index\.html|app\.js|cloudstream\.js|menus\.js|core\.js|bridge\.js|queue\.js|repositories\.js|cinema\.css|hls\.light\.min\.js|media/([1-4]\.(mp4|jpg)|posters\.png))$`)
 var alive atomic.Int64
 
 func allowed(u *url.URL) bool {
@@ -87,6 +90,58 @@ func route(q url.Values) string {
 	}
 	return base + "/index.php?" + args.Encode()
 }
+
+var kotlinLock sync.Mutex
+var engine *exec.Cmd
+var input io.WriteCloser
+var output *bufio.Reader
+
+func queryEngine(body []byte, android bool) ([]byte, error) {
+	if android {
+		c, err := net.DialTimeout("tcp", "127.0.0.1:17649", 2*time.Second)
+		if err != nil {
+			return nil, err
+		}
+		defer c.Close()
+		c.SetDeadline(time.Now().Add(40 * time.Second))
+		if _, err = c.Write(append(body, '\n')); err != nil {
+			return nil, err
+		}
+		return bufio.NewReader(io.LimitReader(c, 16<<20)).ReadBytes('\n')
+	}
+	kotlinLock.Lock()
+	defer kotlinLock.Unlock()
+	if engine == nil {
+		cmd := exec.Command(filepath.Join("runtime", "bin", "java.exe"), "-Xmx512m", "-cp", "lib/*", "lume.MainKt")
+		in, err := cmd.StdinPipe()
+		if err != nil {
+			return nil, err
+		}
+		out, err := cmd.StdoutPipe()
+		if err != nil {
+			return nil, err
+		}
+		if err = cmd.Start(); err != nil {
+			return nil, err
+		}
+		engine, input, output = cmd, in, bufio.NewReader(out)
+	}
+	p := engine.Process
+	timer := time.AfterFunc(45*time.Second, func() { p.Kill() })
+	defer timer.Stop()
+	_, err := input.Write(append(body, '\n'))
+	var data []byte
+	if err == nil {
+		data, err = output.ReadBytes('\n')
+	}
+	if err != nil {
+		p.Kill()
+		engine.Wait()
+		engine = nil
+	}
+	return data, err
+}
+
 func serve(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("X-Frame-Options", "DENY")
@@ -106,6 +161,22 @@ func serve(w http.ResponseWriter, r *http.Request) {
 	}
 	if r.Header.Get("X-Lume") != "1" || r.Header.Get("Sec-Fetch-Site") == "cross-site" {
 		http.Error(w, "Acesso negado", 403)
+		return
+	}
+	if path == "/engine" {
+		q := r.URL.Query()
+		b := []byte(q.Get("q"))
+		if len(b) > 8192 || !json.Valid(b) || strings.ContainsAny(string(b), "\r\n") {
+			http.Error(w, "Consulta inválida", 400)
+			return
+		}
+		data, err := queryEngine(b, q.Get("runtime") == "android")
+		if err != nil || !json.Valid(data) {
+			http.Error(w, "Núcleo indisponível. Verifique o pacote ou a conexão Android.", 503)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		w.Write(data)
 		return
 	}
 	if path == "/alive" {

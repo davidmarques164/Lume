@@ -28,7 +28,7 @@ function cover(e,item,shade){
 }
 window.addEventListener('scroll',()=>document.querySelector('header').classList.toggle('scrolled',scrollY>30))
 function render(){
- let list=merge([...state.rows.filter(r=>!state.muted?.includes(r.source)),...local,...(activeProvider()?(state.webRows||[]).filter(r=>validPage(r.url)):[]),...(state.demo?samples:[])])
+ let list=merge([...state.rows.filter(r=>!state.muted?.includes(r.source)),...local,...(window.getCSRows?.()||[]),...(activeProvider()?(state.webRows||[]).filter(r=>validPage(r.url)):[]),...(state.demo?samples:[])])
  let term=norm($('search').value)
  list=list.filter(j=>norm([j.title,...j.genres].join(' ')).includes(term)&&(!mode||(mode===1?(ongoing?state.seen[j.key]?.pos:state.fav.includes(j.key)):state.seen[j.key])))
  $('library').hidden=mode!==1;$('favs').classList.toggle('primary',!ongoing);$('progress').classList.toggle('primary',ongoing)
@@ -95,7 +95,8 @@ function stop(){
  if(hls){hls.destroy();hls=null}
  if(video){video.pause();video.removeAttribute('src');video.load();video.remove();video=null}
 }
-function play(j){
+function play(j,opened=false){
+ if(!opened&&[...j.parts.values()].flat().some(r=>r.cs))return openCS(j)
  item=j
  let episodes=[...j.parts.keys()].sort((a,b)=>a-b)
  $('episode').replaceChildren(...episodes.map(n=>new Option('T'+Math.floor(n/10000)+' • Ep. '+n%10000,n)))
@@ -104,12 +105,21 @@ function play(j){
  $('episode').value=episodes.includes(old?.part)?old.part:episodes[0]
  player.hidden=false;document.body.style.overflow='hidden'
  document.querySelector('main').inert=document.querySelector('header').inert=true
- player.focus();windowed=!state.autoFull;if(state.autoFull)full();wake();changePart()
+ player.focus();windowed=!state.autoFull;if(state.autoFull&&!opened)full();wake();changePart()
 }
-function changePart(){
+async function changePart(){
  part=Number($('episode').value)
  let old=state.seen[item.key];pos=state.resume&&old?.part===part?old.pos:0
  options=[...item.parts.get(part)].filter(r=>!r.web).sort((a,b)=>rank(b)-rank(a))
+ if(options.some(r=>r.resolve)){
+  stop();const id=token
+  $('info').textContent='Procurando links disponíveis…'
+  $('source').replaceChildren();$('next').disabled=true
+  const resolved=await resolveCS(options,'links')
+  if(id!==token)return
+  options=resolved.sort((a,b)=>rank(b)-rank(a))
+  if(!options.length){$('info').textContent='Nenhum link disponível nas fontes consultadas.';return}
+ }
  $('heading').textContent=item.title
  $('source').replaceChildren(...options.map((r,i)=>new Option([i+1,r.source,qname(quality(r.quality))].filter(Boolean).join(' · '),i)))
  $('next').disabled=options.length<2
@@ -128,7 +138,7 @@ function attempt(i,visited){
  $('source').value=i
  $('info').textContent='Abrindo fonte '+(i+1)+' de '+options.length+'…'
  $('screen').replaceChildren(v);v.controls=true;v.defaultPlaybackRate=v.playbackRate=Number(state.speed);v.playsInline=true;v.controlsList?.add('nofullscreen');v.onplay=()=>{if(id===token&&!started&&navigator.userActivation?.isActive&&!document.fullscreenElement&&!windowed)full()}
- let stream=/\.m3u8(\?|$)/i.test(r.url)
+ let stream=r.hls||/\.m3u8(\?|$)/i.test(r.url)
  $('queueOne').hidden=stream||!window.showDirectoryPicker;$('queueAll').hidden=item.parts.size<2||!window.showDirectoryPicker
  $('download').hidden=stream;$('download').href=r.url
  $('download').download=r.source||item.title

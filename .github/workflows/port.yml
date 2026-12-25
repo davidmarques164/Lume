@@ -40,6 +40,7 @@ jobs:
           go build -trimpath -ldflags="-H windowsgui -s -w" -o Lume.exe src/lume.go
           if ($LASTEXITCODE) { exit 1 }
           mkdir bundle
+          Copy-Item android/Conectar.cmd bundle/
           Copy-Item *.js,*.css,*.html,LICENSE*,NOTICE.md,README.md,media,Lume.exe -Destination bundle -Recurse
           Copy-Item upstream/port/build/install/port/lib bundle/lib -Recurse
           jlink --add-modules java.se,jdk.crypto.ec,jdk.unsupported,jdk.charsets,jdk.localedata --strip-debug --no-header-files --no-man-pages --output bundle/runtime
@@ -49,3 +50,27 @@ jobs:
         with:
           name: Lume-CloudStream-experimental
           path: bundle
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: recloudstream/cloudstream
+          ref: d6bd1ff21d38d8d51acee0215f308f5f2fbf520a
+          path: upstream
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+      - run: |
+          python3 android/prepare.py
+          cd upstream
+          bash gradlew :app:assemblePrereleaseDebug --console=plain
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Lume-Android-auxiliar
+          path: upstream/app/build/outputs/apk/prerelease/debug/*.apk
+          if-no-files-found: error

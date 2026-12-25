@@ -6,6 +6,9 @@
 <button class="close" onclick="this.parentNode.close()">Fechar</button>
 <div id="tabs" class="line"><button data-pane="sources">Fontes</button><button data-pane="extensions">Extensões</button><button data-pane="downloads">Downloads</button><button data-pane="config">Configurações</button></div>
 <section id="sources">
+<h2>CloudStream</h2>
+<div class="line"><select id="csRuntime" aria-label="Núcleo"><option value="jvm">Windows · JVM</option><option value="android">Android · extensões .cs3</option></select><input id="csTerm" placeholder="Busca nos provedores" aria-label="Consulta CloudStream"><button id="csRefresh">Consultar fontes</button></div>
+<div id="csList"></div>
 <h2>Adicionar fonte</h2>
 <input id="url" placeholder="https://…/repo.json, catálogo, lista ou vídeo" aria-label="URL da fonte">
 <input id="title" placeholder="Título opcional do vídeo" aria-label="Título">
@@ -31,4 +34,4 @@
 <h2>Sobre o Lume 0.4.1</h2><a target="_blank" rel="noopener" href="https://github.com/davidmarques164/Lume/releases">Ver atualizações</a></section>
 <p id="msg" role="status"></p></dialog>
 <div id="player" hidden tabindex="-1" role="dialog" aria-label="Reprodução"><div id="screen"></div><div class="hud"><div class="line"><button id="back">← Voltar</button><h2 id="heading"></h2><button id="expand">Tela cheia</button><button id="tools">Opções</button></div><div id="info"></div><div class="line" hidden id="settings"><select id="episode" aria-label="Episódio"></select><select id="source" aria-label="Fonte"></select><button id="next">Trocar fonte</button><label class="btn">Legenda VTT<input hidden type="file" id="sub" accept=".vtt"></label><button id="queueOne">Adicionar à fila</button><button id="queueAll">Baixar episódios</button><a id="download" download target="_blank" rel="noopener">Baixar</a></div></div></div>
-<script src="hls.light.min.js"></script><script src="core.js"></script><script src="repositories.js"></script><dialog id="details"><button class="close" onclick="this.parentNode.close()">Fechar</button><div id="detailBody"></div></dialog><script src="bridge.js"></script><script src="app.js"></script><script src="menus.js"></script><script src="queue.js"></script></html>
+<script src="hls.light.min.js"></script><script src="core.js"></script><script src="repositories.js"></script><dialog id="details"><button class="close" onclick="this.parentNode.close()">Fechar</button><div id="detailBody"></div></dialog><script src="bridge.js"></script><script src="app.js"></script><script src="menus.js"></script><script src="queue.js"></script><script src="cloudstream.js"></script></html>
