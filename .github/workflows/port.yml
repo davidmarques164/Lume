@@ -1,0 +1,51 @@
+name: CloudStream Windows
+on:
+  push:
+    branches: [port/cloudstream]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: recloudstream/cloudstream
+          ref: d6bd1ff21d38d8d51acee0215f308f5f2fbf520a
+          path: upstream
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Compilar e testar o núcleo original
+        shell: pwsh
+        run: |
+          Copy-Item port upstream/port -Recurse
+          Add-Content upstream/settings.gradle.kts -Value @("", 'include(":port")')
+          cd upstream
+          .\gradlew.bat :port:installDist --console=plain
+          if ($LASTEXITCODE) { exit 1 }
+          java -cp "port/build/install/port/lib/*" lume.MainKt --test
+      - name: Montar pacote com Java
+        shell: pwsh
+        run: |
+          go test src/lume.go src/lume_test.go
+          if ($LASTEXITCODE) { exit 1 }
+          node tests/catalog.js
+          if ($LASTEXITCODE) { exit 1 }
+          go build -trimpath -ldflags="-H windowsgui -s -w" -o Lume.exe src/lume.go
+          if ($LASTEXITCODE) { exit 1 }
+          mkdir bundle
+          Copy-Item *.js,*.css,*.html,LICENSE*,NOTICE.md,README.md,media,Lume.exe -Destination bundle -Recurse
+          Copy-Item upstream/port/build/install/port/lib bundle/lib -Recurse
+          jlink --add-modules java.se,jdk.crypto.ec,jdk.unsupported,jdk.charsets,jdk.localedata --strip-debug --no-header-files --no-man-pages --output bundle/runtime
+          if ($LASTEXITCODE) { exit 1 }
+          bundle/runtime/bin/java.exe -cp "bundle/lib/*" lume.MainKt --test
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Lume-CloudStream-experimental
+          path: bundle
