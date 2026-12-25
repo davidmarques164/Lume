@@ -1,9 +1,33 @@
 <!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Lume • Cinema</title>
 <link rel="stylesheet" href="cinema.css">
-<header><strong>LUME</strong><nav><button class="active">Início</button><button>Minha lista</button><button>Histórico</button></nav><input id="search" type="search" placeholder="Buscar títulos" aria-label="Buscar"><button id="open" class="primary">+ Fontes</button></header>
-<main><section id="hero"></section><div id="catalog"></div></main>
-<dialog id="prefs"><button class="close" onclick="this.parentNode.close()">Fechar</button><h2>Adicionar fontes</h2><p>Selecione um ou mais vídeos, catálogos JSON ou listas M3U. Para unir cópias locais, use o mesmo nome de arquivo em pastas diferentes.</p>
-<label class="btn primary">Escolher arquivos<input hidden id="files" type="file" multiple accept="video/*,.json,.m3u,.m3u8"></label>
-<h2>Link direto</h2><input id="title" placeholder="Título"><input id="url" placeholder="https://…/video.mp4 ou .m3u8"><div class="line"><button id="add">Adicionar</button><button id="demo">Demonstração</button><button id="clear">Remover fontes</button></div><p id="msg"></p></dialog>
+<header><strong>LUME</strong><nav><button class="active">Início</button><button>Biblioteca</button><button>Histórico</button></nav><button id="menu" aria-label="Menu">☰ Menu</button><input id="search" type="search" placeholder="Buscar títulos" aria-label="Buscar"><button id="open" class="primary">+ Fontes</button></header>
+<main><div id="library" hidden class="line"><button id="favs">Minha lista</button><button id="progress">Continuar assistindo</button><select id="kind" aria-label="Tipo"><option value="">Todos os tipos</option><option value="Movie">Filmes</option><option value="TvSeries">Séries</option><option value="Anime">Animes</option><option value="Documentary">Documentários</option></select></div><section id="hero"></section><div id="catalog"></div></main>
+<dialog id="prefs">
+<button class="close" onclick="this.parentNode.close()">Fechar</button>
+<div id="tabs" class="line"><button data-pane="sources">Fontes</button><button data-pane="extensions">Extensões</button><button data-pane="downloads">Downloads</button><button data-pane="config">Configurações</button></div>
+<section id="sources">
+<h2>Adicionar fonte</h2>
+<input id="url" placeholder="https://…/repo.json, catálogo, lista ou vídeo" aria-label="URL da fonte">
+<input id="title" placeholder="Título opcional do vídeo" aria-label="Título">
+<div class="line"><button class="primary" id="add">Adicionar</button><label class="btn">Abrir arquivos<input hidden id="files" type="file" multiple accept="video/*,.json,.m3u,.m3u8"></label></div>
+<h2>Fontes de vídeo</h2><div id="feeds"></div>
+<div class="line"><button id="demo">Demonstração</button><button id="clear">Remover fontes</button></div>
+</section>
+<section hidden id="extensions"><h2>Repositórios do CloudStream</h2>
+<input id="repoURL" placeholder="https://…/repo.json" aria-label="URL do repositório">
+<div class="line"><button class="primary" id="register">Adicionar repositório</button><button id="sync">Atualizar todos</button></div>
+<h2>Extensões detectadas</h2><input id="filter" type="search" placeholder="Filtrar por nome ou idioma" aria-label="Filtrar extensões"><div id="repos"></div></section>
+<section hidden id="downloads"><h2>Downloads solicitados</h2><p>O navegador controla o progresso e a pasta de destino. Use Ctrl + J no navegador para consultar os arquivos.</p><div id="log"></div><button id="cleanLog">Limpar registros</button></section>
+<section hidden id="config"><h2>Reprodução</h2>
+<label>Qualidade preferida <select id="resolution"><option value="0">Melhor disponível</option><option value="2160">4K</option><option value="1080">1080p</option><option value="720">720p</option><option value="480">480p</option></select></label>
+<label>Velocidade <select id="speed"><option>0.75</option><option>1</option><option>1.25</option><option>1.5</option><option>2</option></select></label>
+<label><input type="checkbox" id="autoFull"> Tela cheia ao iniciar</label>
+<label><input type="checkbox" id="autoNext"> Trocar de fonte em caso de falha</label>
+<label><input type="checkbox" id="resume"> Continuar de onde parou</label>
+<h2>Biblioteca e dados</h2>
+<div class="line"><button id="clearHistory">Limpar histórico</button><button id="backup">Exportar biblioteca</button><label class="btn">Restaurar<input hidden id="restore" type="file" accept=".json"></label></div>
+<p>O arquivo exportado contém URLs das fontes, preferências, favoritos, histórico e repositórios. Guarde-o em local privado.</p>
+<h2>Sobre o Lume 0.3</h2><a target="_blank" rel="noopener" href="https://github.com/davidmarques164/Lume/releases">Ver atualizações</a></section>
+<p id="msg" role="status"></p></dialog>
 <div id="player" hidden tabindex="-1" role="dialog" aria-label="Reprodução"><div id="screen"></div><div class="hud"><div class="line"><button id="back">← Voltar</button><h2 id="heading"></h2><button id="expand">Tela cheia</button><button id="tools">Opções</button></div><div id="info"></div><div class="line" hidden id="settings"><select id="episode" aria-label="Episódio"></select><select id="source" aria-label="Fonte"></select><button id="next">Trocar fonte</button><label class="btn">Legenda VTT<input hidden type="file" id="sub" accept=".vtt"></label><a id="download" download target="_blank" rel="noopener">Baixar</a></div></div></div>
-<script src="hls.light.min.js"></script><script src="core.js"></script><script src="app.js"></script></html>
+<script src="hls.light.min.js"></script><script src="core.js"></script><script src="repositories.js"></script><script src="app.js"></script><script src="menus.js"></script></html>

@@ -1,6 +1,14 @@
-# Lume 0.2 • Windows x64
+# Lume 0.3 • Windows x64
 
 Versão experimental independente. Extraia o ZIP inteiro e abra **Lume.exe**. O inicializador usa Edge ou Chrome em janela própria. Também é possível abrir **index.html** diretamente no navegador. Mantenha os arquivos juntos. O executável não tem assinatura digital.
+
+## Fontes e extensões
+
+Cole um endereço HTTPS em **+ Fontes** e clique em **Adicionar**. Para cadastrar um manifesto sem extensão no endereço, use **Menu → Extensões → Adicionar repositório**. O Lume lê repo.json, consulta pluginLists e mostra nome, versão, idioma e tipos. Também aceita plugins.json diretamente. Use Atualizar para buscar versões novas.
+
+A leitura dos metadados não instala nem executa extensões Android .cs3. Um repositório desse tipo não acrescenta filmes ao catálogo. Para reproduzir, use vídeos locais, endereços diretos ou catálogos compatíveis. Os servidores de listas remotas precisam permitir CORS.
+
+Em **Biblioteca**, alterne entre favoritos e vídeos em andamento. **Menu → Configurações** permite escolher qualidade preferida entre as fontes informadas, velocidade, tela cheia, retomada, troca automática e backup local. **Downloads** registra solicitações ao navegador, sem confirmar o término da transferência.
 
 ## Teste em menos de um minuto
 
@@ -30,7 +38,7 @@ O player tenta a maior qualidade informada e muda de fonte após erro ou 12 segu
 - Este protótipo não executa extensões Android .cs3, não interpreta páginas de sites, não implementa DRM nem gerencia uma fila de downloads. A interface usa tecnologias web. O módulo Compose e o motor Android do CloudStream não estão incorporados.
 - Testes de catálogo com Node.js em tests/catalog.js. Para recompilar o inicializador com ziglang 0.13.0 em Linux, execute bash Lume/src/build.sh a partir da pasta que contém Lume. Para regenerar os vídeos com FFmpeg, execute bash Lume/src/generate.sh no mesmo local.
 
-## Controles da versão 0.2
+## Controles de reprodução
 
 Assistir e Continuar solicitam tela cheia. Se o navegador bloquear, o vídeo ocupa a janela. Pressione F para alternar ou mova o mouse e use Tela cheia. Em Opções ficam as fontes, os episódios, as legendas e o download. Voltar retorna ao catálogo. As capas da demonstração são ilustrações originais. Os clipes experimentais permanecem os mesmos.
 

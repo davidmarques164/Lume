@@ -44,3 +44,15 @@ header .primary{background:#141417aa;color:#fff;border:1px solid #ffffff55}heade
 #hero .line button:not(.primary){background:#434348e0}
 #hero .line{z-index:1}
 @media(min-aspect-ratio:2/1){#hero .art.sample{top:45%;transform:translateY(-40%)}}
+#menu{white-space:nowrap;background:#151517aa}#prefs{width:760px;max-width:95vw;max-height:88vh;padding:24px;overflow-wrap:anywhere}
+#tabs{gap:3px;padding-bottom:12px;border-bottom:1px solid #ffffff24;margin-right:85px}
+#tabs button{background:none;font-size:14px;padding:10px}#tabs .chosen{background:#ffffff18;color:#ff876e}
+#prefs h2{font-size:19px;margin:22px 0 14px}#prefs p{font-size:14px;color:#c6c6cd;margin:12px 0;max-width:none}
+#prefs section{padding-bottom:10px}#prefs #msg{color:#ffb69e;white-space:pre-line}#prefs .entry{background:#26262d;border-radius:8px;padding:15px;margin-bottom:12px}
+.entry b{flex:1;min-width:120px}.entry button,#config button,#prefs .btn{font-size:14px;padding:10px 12px}.entry article{border-top:1px solid #ffffff24;margin-top:14px;padding-top:12px}
+.entry small{display:block;color:#ffc389;line-height:1.5}#config>label{display:flex;align-items:center;gap:12px;margin:12px 0}#config input[type=checkbox]{width:18px;height:18px;margin:0;accent-color:var(--accent)}
+@media(max-width:960px){header{flex-wrap:wrap}header nav{order:4;width:100%}header input{width:125px}header button{padding:8px}#hero{padding-top:145px}}
+@media(max-width:510px){header input{order:3;width:100%}#menu{margin-left:auto}#hero{padding-top:175px}}
+#library{padding:95px var(--pad) 10px}#library:not([hidden])+#hero{padding-top:45px;min-height:55vh}
+@media(max-width:960px){#library{padding-top:135px}}
+@media(max-width:510px){#library{padding-top:185px}}

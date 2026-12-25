@@ -9,3 +9,19 @@ assert.equal(parseList('#EXTM3U\n#EXTINF:-1 group-title="TV",Programa\nhttps://e
 assert.equal(quality('4K'),2160)
 assert.throws(()=>parseList('[{"title":"x","url":"javascript:alert()"}]','X'))
 console.log("OK")
+const {inspectRepo,address}=require('../repositories.js')
+async function testRepos(){
+ const base='https://example.org/main/repo.json'
+ const data={name:'Teste',pluginLists:['plugins.json','plugins.json']}
+ const plug={internalName:'Sample',url:'Sample.cs3',version:4,language:'pt-br',tvTypes:['Movie']}
+ const repo=await inspectRepo(data,base,async url=>{
+  assert.equal(url,'https://example.org/main/plugins.json')
+  return JSON.stringify([plug,plug])
+ })
+ assert.equal(repo.plugins.length,1)
+ assert.equal(repo.plugins[0].url,'https://example.org/main/Sample.cs3')
+ assert.throws(()=>address('file:///secret'))
+ await assert.rejects(inspectRepo({pluginLists:[]},base))
+ console.log('Repositórios OK')
+}
+testRepos().catch(err=>{console.error(err);process.exitCode=1})

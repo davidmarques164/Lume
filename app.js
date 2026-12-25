@@ -1,6 +1,6 @@
 const $=id=>document.getElementById(id)
 const make=(tag,text,cls,fn)=>{let e=document.createElement(tag);if(text)e.textContent=text;if(cls)e.className=cls;if(fn)e.onclick=fn;return e}
-let state={rows:[],fav:[],seen:{},demo:true},local=[],mode=0,focusKey
+let state={rows:[],fav:[],seen:{},demo:true},local=[],mode=0,focusKey,ongoing=false
 try{Object.assign(state,JSON.parse(localStorage.lume2||'{}'))}catch{}
 function save(){try{localStorage.lume2=JSON.stringify(state)}catch{$('msg').textContent='Não foi possível salvar as preferências.'}}
 const samples=['Horizonte solar','Mundos infinitos','Maré de vidro','Órbita violeta'].map((title,i)=>({title,id:'lume-'+i,category:'Cinema abstrato',source:'Arquivo local',poster:'media/'+(i+1)+'.jpg',url:'media/'+(i+1)+'.mp4',quality:540,year:2026,sample:true}))
@@ -13,7 +13,7 @@ const summaries=[
 ]
 function cover(e,item,shade){
  let art=make('div','','art')
- if(item.sample){
+ if(item.sample&&typeof item.id==='string'){
   let id=Number(item.id.slice(5))
   art.classList.add('sample')
   art.style.backgroundImage='url(media/posters.png)'
@@ -28,15 +28,17 @@ function cover(e,item,shade){
 }
 window.addEventListener('scroll',()=>document.querySelector('header').classList.toggle('scrolled',scrollY>30))
 function render(){
- let list=merge([...state.rows,...local,...(state.demo?samples:[])])
+ let list=merge([...state.rows.filter(r=>!state.muted?.includes(r.source)),...local,...(state.demo?samples:[])])
  let term=norm($('search').value)
- list=list.filter(j=>norm([j.title,...j.genres].join(' ')).includes(term)&&(!mode||(mode===1?state.fav.includes(j.key):state.seen[j.key])))
- if(mode===2)list.sort((a,b)=>state.seen[b.key].time-state.seen[a.key].time)
+ list=list.filter(j=>norm([j.title,...j.genres].join(' ')).includes(term)&&(!mode||(mode===1?(ongoing?state.seen[j.key]?.pos:state.fav.includes(j.key)):state.seen[j.key])))
+ $('library').hidden=mode!==1;$('favs').classList.toggle('primary',!ongoing);$('progress').classList.toggle('primary',ongoing)
+ if(mode===1&&$('kind').value)list=list.filter(j=>(j.type||'Movie')===$('kind').value)
+ if(mode===2||mode===1&&ongoing)list.sort((a,b)=>state.seen[b.key].time-state.seen[a.key].time)
  let hero=$('hero'),cat=$('catalog')
  hero.replaceChildren();cat.replaceChildren()
  $('demo').textContent=state.demo?'Ocultar exemplos':'Mostrar exemplos'
  let j=list.find(x=>x.key===focusKey)||list[0]
- if(!j){hero.append(make('h2',mode||term?'Nenhum título encontrado':'Sua biblioteca está vazia'),make('button','Adicionar fontes','primary',()=>$('prefs').showModal()));return}
+ if(!j){hero.append(make('h2',mode||term?'Nenhum título encontrado':'Sua biblioteca está vazia'),make('button','Adicionar fontes','primary',()=>panel('sources')));return}
  cover(hero,j,true)
  let desc=[...j.genres].join(' · '), seen=state.seen[j.key]
  let heading=make('h1',j.sample?j.title.replace(' ','\n'):j.title,j.sample?'sample':'')
@@ -44,7 +46,7 @@ function render(){
  let summary=j.sample?summaries[Number(j.id.slice(5))]+' Curta experimental sem áudio.':j.description
  if(summary)hero.append(make('p',summary))
  let line=make('div','','line'),fav=state.fav.includes(j.key)
- line.append(make('button',seen?.pos?'Continuar':'Assistir','primary',()=>play(j)),make('button',fav?'✓  Na minha lista':'+  Minha lista','',()=>{state.fav=fav?state.fav.filter(v=>v!==j.key):[...state.fav,j.key];save();render()}))
+ line.append(make('button',seen?.pos&&state.resume?'Continuar':'Assistir','primary',()=>play(j)),make('button',fav?'✓  Na minha lista':'+  Minha lista','',()=>{state.fav=fav?state.fav.filter(v=>v!==j.key):[...state.fav,j.key];save();render()}))
  hero.append(line)
  if(list.length>1){
   let dots=make('div','','dots')
@@ -56,7 +58,7 @@ function render(){
  }
  let groups=new Map()
  for(let item of list){
-  let category=mode===2?'Assistidos':mode===1?'Minha lista':term?'Resultados':[...item.genres][0]
+  let category=mode===2?'Assistidos':mode===1?(ongoing?'Continuar assistindo':'Minha lista'):term?'Resultados':[...item.genres][0]
   if(!groups.has(category))groups.set(category,[])
   groups.get(category).push(item)
  }
@@ -79,30 +81,12 @@ function render(){
   }
  }
 }
-document.querySelectorAll('nav button').forEach((b,i)=>b.onclick=()=>{document.querySelector('nav .active').classList.remove('active');b.classList.add('active');mode=i;focusKey=null;$('search').value='';render()})
+document.querySelectorAll('nav button').forEach((b,i)=>b.onclick=()=>{document.querySelector('nav .active').classList.remove('active');b.classList.add('active');mode=i;ongoing=false;focusKey=null;$('search').value='';render()})
 $('search').oninput=render
 $('open').onclick=()=>{$('msg').textContent='';$('prefs').showModal()}
 function home(){document.querySelector('nav button').click();$('prefs').close();save()}
 $('demo').onclick=()=>{state.demo=!state.demo;home()}
-$('clear').onclick=()=>{if(confirm('Remover todas as fontes importadas? Os arquivos originais permanecem no disco.')){local.forEach(r=>URL.revokeObjectURL(r.url));local=[];state.rows=[];home()}}
-$('add').onclick=()=>{
- try{
- let title=$('title').value.trim(),url=$('url').value.trim()
- state.rows.push(...parseList(JSON.stringify([{title,url}]),'Link '+(state.rows.length+1)))
- $('title').value=$('url').value='';home()
- }catch{$('msg').textContent='Informe um título e uma URL HTTP ou HTTPS.'}
-}
-$('files').onchange=async e=>{
- let errors=[]
- for(let file of e.target.files){
-  try{
-   if(/\.(m3u8?|json)$/i.test(file.name))state.rows.push(...parseList(await file.text(),file.name))
-   else local.push({url:URL.createObjectURL(file),title:file.name.replace(/\.[^.]+$/,''),category:'Neste computador',source:file.name})
-  }catch{errors.push(file.name)}
- }
- e.target.value='';home()
- if(errors.length)alert('Não foi possível importar '+errors.join(', '))
-}
+$('clear').onclick=()=>{if(confirm('Remover todas as fontes importadas? Os arquivos originais permanecem no disco.')){local.forEach(r=>URL.revokeObjectURL(r.url));local=[];state.rows=[];state.muted=[];home()}}
 let video,hls,token=0,timer,item,part,options,index,pos=0,attempted,caption
 function stop(){
  token++;clearTimeout(timer)
@@ -118,12 +102,12 @@ function play(j){
  $('episode').value=episodes.includes(old?.part)?old.part:episodes[0]
  player.hidden=false;document.body.style.overflow='hidden'
  document.querySelector('main').inert=document.querySelector('header').inert=true
- player.focus();full();wake();changePart()
+ player.focus();windowed=!state.autoFull;if(state.autoFull)full();wake();changePart()
 }
 function changePart(){
  part=Number($('episode').value)
- let old=state.seen[item.key];pos=old?.part===part?old.pos:0
- options=[...item.parts.get(part)].sort((a,b)=>quality(b.quality)-quality(a.quality))
+ let old=state.seen[item.key];pos=state.resume&&old?.part===part?old.pos:0
+ options=[...item.parts.get(part)].sort((a,b)=>rank(b)-rank(a))
  $('heading').textContent=item.title
  $('source').replaceChildren(...options.map((r,i)=>new Option([i+1,r.source,qname(quality(r.quality))].filter(Boolean).join(' · '),i)))
  $('next').disabled=options.length<2
@@ -136,12 +120,12 @@ function applyCaption(){
 }
 function attempt(i,visited){
  stop();attempted=visited
- if(visited.has(i)){wake();$('info').textContent='Todas as fontes falharam. Verifique os links ou tente novamente.';$('screen').replaceChildren(make('button','Tentar novamente','primary',()=>attempt(0,new Set())));return}
+ if(visited.has(i)||(!state.autoNext&&visited.size)){wake();$('info').textContent=state.autoNext?'Todas as fontes falharam. Verifique os links ou tente novamente.':'Fonte indisponível. Escolha outra em Opções.';$('screen').replaceChildren(make('button','Tentar novamente','primary',()=>attempt(0,new Set())));return}
  visited.add(i);index=i
  let id=token,r=options[i],v=video=make('video'),started=false
  $('source').value=i
  $('info').textContent='Abrindo fonte '+(i+1)+' de '+options.length+'…'
- $('screen').replaceChildren(v);v.controls=true;v.playsInline=true;v.controlsList?.add('nofullscreen');v.onplay=()=>{if(id===token&&!started&&navigator.userActivation?.isActive&&!document.fullscreenElement&&!windowed)full()}
+ $('screen').replaceChildren(v);v.controls=true;v.defaultPlaybackRate=v.playbackRate=Number(state.speed);v.playsInline=true;v.controlsList?.add('nofullscreen');v.onplay=()=>{if(id===token&&!started&&navigator.userActivation?.isActive&&!document.fullscreenElement&&!windowed)full()}
  let stream=/\.m3u8(\?|$)/i.test(r.url)
  $('download').hidden=stream;$('download').href=r.url
  $('download').download=r.source||item.title

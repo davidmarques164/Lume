@@ -1,5 +1,11 @@
 # Histórico de versões
 
+## 0.3
+
+- Detecção e atualização dos metadados de repositórios CloudStream, sem execução de arquivos .cs3.
+- Importação por URL de catálogos JSON e listas M3U.
+- Biblioteca, fontes, preferências do player, backup e registro de downloads solicitados.
+
 ## 0.2
 
 - Interface cinematográfica com capas em fileiras horizontais.
