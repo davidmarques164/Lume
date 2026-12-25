@@ -23,15 +23,31 @@ object Engine {
                 "home","search" -> {
                     val api = providers[q.path("id").asInt(-1)]
                     val page = q.path("page").asInt(1).coerceIn(1,1000)
+                    val cards = mutableMapOf<String,String>()
                     fun card(r: SearchResponse, category: String) = mapOf(
-                        "title" to r.name,"url" to ref(api,r.url),"source" to api.name,
+                        "year" to when(r) {
+                            is MovieSearchResponse -> r.year
+                            is TvSeriesSearchResponse -> r.year
+                            is AnimeSearchResponse -> r.year
+                            else -> null
+                        },
+                        "title" to r.name,"url" to cards.getOrPut(r.url) { ref(api,r.url) },"source" to api.name,
                         "poster" to r.posterUrl,"type" to r.type?.name,"category" to category,"cs" to true)
                     if(op=="search") api.search(q.path("term").asText(),page)?.items.orEmpty().map { card(it,"Busca") }
-                    else api.mainPage.flatMap { p ->
+                    else {
+                        var failure: Throwable? = null
+                        val rows = api.mainPage.flatMap { p ->
                         runCatching {
                             api.getMainPage(page,MainPageRequest(p.name,p.data,p.horizontalImages))?.items.orEmpty()
                                 .flatMap { group -> group.list.map { card(it,group.name) } }
-                        }.getOrDefault(emptyList())
+                        }.getOrElse { e ->
+                            if(e is CancellationException) throw e
+                            failure=e
+                            emptyList()
+                        }
+                        }
+                        if(rows.isEmpty()) failure?.let { throw it }
+                        rows
                     }
                 }
                 "detail","links" -> {

@@ -1,4 +1,28 @@
-# Lume 0.4.1 para Windows x64
+# Lume para Windows · port experimental do CloudStream
+
+Esta branch compila o módulo original [library do CloudStream](https://github.com/recloudstream/cloudstream/tree/d6bd1ff21d38d8d51acee0215f308f5f2fbf520a/library) na JVM e preserva a interface do Lume. A distribuição está em [pré-lançamentos](https://github.com/davidmarques164/Lume/releases). O Lume.exe solto da raiz do Git é o binário antigo. Use o ZIP compilado pela ação CloudStream Windows.
+
+## Windows
+
+Feche a versão anterior, extraia o ZIP em uma pasta nova e abra Lume.exe. Em **Fontes → Windows · JVM → Consultar fontes**, deixe a busca vazia para as categorias ou digite um título. Cada provedor aparece com idioma, extensão e resultado. Desmarque para desativar. Feche o painel e escolha Assistir. A interface agrupa por tipo, nome normalizado e ano quando disponível. Títulos homônimos sem ano podem coincidir. Os links são resolvidos por episódio. As opções de tela cheia e troca de fonte ficam em Configurações.
+
+O build adapta a revisão [7c46889 do Ninja2 HD](https://github.com/davidmarques164/ninja2-hd/tree/7c46889d4e7895fdc273357970fdb23f678ba991) com checksum fixo. O Windows usa os extratores da biblioteca e ignora a opção dependente de WebView. Extensões JVM locais precisam ser JAR com manifest.json e pluginClassName que estende BasePlugin. Coloque somente código de confiança em plugins/ antes de consultar, pois roda com as permissões do usuário.
+
+## Extensões Android .cs3
+
+O aplicativo auxiliar é uma compilação de depuração separada do CloudStream original com uma ponte para ADB. Ele usa o carregador Android original. O modo exige um emulador ou aparelho Android autorizado com depuração USB e Android Platform Tools no PATH. Não substitua instalações que contenham dados importantes. Use um perfil de teste. Instale e abra o APK auxiliar, configure os repositórios e extensões de confiança no menu original do Android, aguarde o carregamento e mantenha o app aberto. Por exemplo, o repositório informado é https://raw.githubusercontent.com/davidmarques164/ninja2-hd/main/repo.json.
+
+Com apenas um aparelho conectado, abra Conectar.cmd no Windows e escolha **Fontes → Android · extensões .cs3 → Consultar fontes**. Para encerrar a ponte, execute `adb forward --remove tcp:17649` e feche o auxiliar. O socket Android aceita apenas shell ou root. Outros programas locais podem usar o encaminhamento enquanto estiver ligado.
+
+## Limites e reprodução do build
+
+O gerenciador Android de extensões e seus menus permanecem no auxiliar. O painel Extensões antigo do Windows mantém seu adaptador próprio. Os dois modos de execução são selecionados separadamente. A versão consulta a primeira página por categoria ou busca. Vídeos com cabeçalhos especiais, sessão, restrições de origem ou DRM podem falhar. O player não transfere cookies ou cabeçalhos Android. Legendas locais continuam disponíveis. Não há garantia de funcionamento do site externo. Não há paridade de todos os menus e funções.
+
+O arquivo .github/workflows/port.yml fixa as revisões e contém os comandos de compilação e testes para Windows e Android. A biblioteca e o app originais permanecem sob GPLv3. As adaptações estão em port/, android/, src/lume.go e cloudstream.js. O pacote experimental não substitui a versão estável.
+
+---
+
+## Versão anterior · Lume 0.4.1 para Windows x64
 
 Extraia a pasta inteira e abra **Lume.exe**. A versão portátil usa o Edge ou o Chrome. O executável não é assinado. O serviço atende apenas em 127.0.0.1 nas portas 17642 a 17644 e encerra após cerca de dez minutos sem comunicação. Abrir index.html diretamente mantém o modo básico sem o serviço.
 

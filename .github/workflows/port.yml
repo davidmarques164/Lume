@@ -43,9 +43,9 @@ jobs:
           if ($LASTEXITCODE) { exit 1 }
           mkdir bundle
           Copy-Item android/Conectar.cmd bundle/
-          Copy-Item *.js,*.css,*.html,LICENSE*,NOTICE.md,README.md,media,Lume.exe -Destination bundle -Recurse
+          Copy-Item *.js,*.css,*.html,LICENSE*,NOTICE.md,README.md,media,navegador,Lume.exe -Destination bundle -Recurse
           Copy-Item upstream/port/build/install/port/lib bundle/lib -Recurse
-          jlink --add-modules java.se,jdk.crypto.ec,jdk.unsupported,jdk.charsets,jdk.localedata --strip-debug --no-header-files --no-man-pages --output bundle/runtime
+          jlink --add-modules java.se,jdk.httpserver,jdk.crypto.ec,jdk.unsupported,jdk.charsets,jdk.localedata --strip-debug --no-header-files --no-man-pages --output bundle/runtime
           if ($LASTEXITCODE) { exit 1 }
           bundle/runtime/bin/java.exe -cp "bundle/lib/*" lume.MainKt --test
       - uses: actions/upload-artifact@v4
@@ -76,3 +76,21 @@ jobs:
           name: Lume-Android-auxiliar
           path: upstream/app/build/outputs/apk/prerelease/debug/*.apk
           if-no-files-found: error
+  preview:
+    needs: [windows, android]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: packages
+      - name: Publicar prévia verificada
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          (cd packages/Lume-CloudStream-experimental && zip -qr ../../Lume-Windows-x64.zip .)
+          (cd packages/Lume-Android-auxiliar && zip -qr ../../Lume-Android-auxiliar.zip .)
+          sha256sum *.zip > SHA256SUMS.txt
+          gh release create "port-${GITHUB_SHA:0:8}" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title 'Lume · CloudStream para Windows (experimental)' --notes "Extraia Lume-Windows-x64.zip e abra Lume.exe. O auxiliar Android é opcional e necessário para extensões .cs3 Android. Consulte https://github.com/$GITHUB_REPOSITORY/blob/$GITHUB_SHA/README.md para configuração e limitações. Sem paridade completa ou reprodução externa garantida." Lume-Windows-x64.zip Lume-Android-auxiliar.zip SHA256SUMS.txt

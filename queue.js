@@ -78,7 +78,8 @@ $('queueAll').onclick=async()=>{
   if(!destination)await folder()
   let count=jobs.length
   for(let [n,group] of [...item.parts].sort((a,b)=>a[0]-b[0])){
-   let r=group.filter(r=>!r.web&&!/\.m3u8(?:$|\?)/i.test(r.url)).sort((a,b)=>rank(b)-rank(a))[0]
+   if(group.some(r=>r.resolve))group=await resolveCS(group,"links")
+   let r=group.filter(r=>!r.web&&!r.hls&&!/\.m3u8(?:$|\?)/i.test(r.url)).sort((a,b)=>rank(b)-rank(a))[0]
    if(r)await enqueueVideo(r,item.title+' T'+Math.floor(n/10000)+' E'+n%10000)
   }
   $('info').textContent=(jobs.length-count)+' episódio(s) adicionado(s) à fila.'
