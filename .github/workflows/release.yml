@@ -1,0 +1,38 @@
+name: Publicar versões
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: lume-releases
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Testar o catálogo
+        run: node tests/catalog.js
+      - name: Gerar e publicar ZIPs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p "${RUNNER_TEMP}/dist"
+          while read -r commit; do
+            version="$(git show "${commit}:VERSION" | tr -d '\r\n')"
+            [[ "$version" =~ ^[0-9]+\.[0-9]+(\.[0-9]+)?$ ]] || exit 1
+            tag="v$version"
+            if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+              continue
+            fi
+            dest="${RUNNER_TEMP}/dist/Lume-${version}-Windows-x64.zip"
+            git archive --format=zip --prefix=Lume/ -o "$dest" "$commit"
+            unzip -t "$dest"
+            git show "${commit}:CHANGELOG.md" > "${RUNNER_TEMP}/release-notes.md"
+            gh release create "$tag" "$dest" --target "$commit" --title "Lume $version | Windows x64" --notes-file "${RUNNER_TEMP}/release-notes.md" --repo "$GITHUB_REPOSITORY"
+          done < <(git log --reverse --format=%H -- VERSION)

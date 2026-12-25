@@ -5,9 +5,28 @@ try{Object.assign(state,JSON.parse(localStorage.lume2||'{}'))}catch{}
 function save(){try{localStorage.lume2=JSON.stringify(state)}catch{$('msg').textContent='Não foi possível salvar as preferências.'}}
 const samples=['Horizonte solar','Mundos infinitos','Maré de vidro','Órbita violeta'].map((title,i)=>({title,id:'lume-'+i,category:'Cinema abstrato',source:'Arquivo local',poster:'media/'+(i+1)+'.jpg',url:'media/'+(i+1)+'.mp4',quality:540,year:2026,sample:true}))
 samples.unshift({...samples[0],source:'Teste de falha',url:'media/ausente.mp4'})
+const summaries=[
+ 'Luz e sombra giram em torno de um sol em brasa.',
+ 'Uma viagem pelas formas que se repetem até o infinito.',
+ 'Ondas de azul e verde atravessam uma paisagem de luz.',
+ 'Rastros de violeta e rosa traçam uma órbita em movimento.'
+]
 function cover(e,item,shade){
- e.style.backgroundImage='linear-gradient(90deg,#080d16'+(shade?'fa':'15')+',#080d16'+(shade?'18':'10')+'),'+(item.poster?'url('+JSON.stringify(item.poster)+')':'linear-gradient(125deg,#113441,#467e87)')
+ let art=make('div','','art')
+ if(item.sample){
+  let id=Number(item.id.slice(5))
+  art.classList.add('sample')
+  art.style.backgroundImage='url(media/posters.png)'
+  art.style.backgroundSize='202% 202%'
+  art.style.backgroundPosition=(id%2?'99.7%':'0.3%')+' '+(id>1?'99.7%':'0.3%')
+ }else if(item.poster)art.style.backgroundImage='url('+JSON.stringify(item.poster)+')'
+ else{
+  let hue=[...item.title].reduce((v,c)=>(v*31+c.charCodeAt(0))%360,0)
+  art.style.backgroundImage='radial-gradient(ellipse at 75% 45%,hsl('+hue+' 58% 44%),#11131c 80%)'
+ }
+ e.append(art)
 }
+window.addEventListener('scroll',()=>document.querySelector('header').classList.toggle('scrolled',scrollY>30))
 function render(){
  let list=merge([...state.rows,...local,...(state.demo?samples:[])])
  let term=norm($('search').value)
@@ -17,13 +36,24 @@ function render(){
  hero.replaceChildren();cat.replaceChildren()
  $('demo').textContent=state.demo?'Ocultar exemplos':'Mostrar exemplos'
  let j=list.find(x=>x.key===focusKey)||list[0]
- if(!j){hero.style.backgroundImage='none';hero.append(make('h2',mode||term?'Nenhum título encontrado':'Sua biblioteca está vazia'),make('button','Adicionar fontes','primary',()=>$('prefs').showModal()));return}
+ if(!j){hero.append(make('h2',mode||term?'Nenhum título encontrado':'Sua biblioteca está vazia'),make('button','Adicionar fontes','primary',()=>$('prefs').showModal()));return}
  cover(hero,j,true)
  let desc=[...j.genres].join(' · '), seen=state.seen[j.key]
- hero.append(make('small',[desc,j.year].filter(Boolean).join('   /   ')),make('h1',j.title),make('p',j.sample?'Filme experimental sem áudio · 12 segundos'+(j===list.find(x=>x.id==='lume-0')?' · Teste de troca automática':''):j.description||j.parts.size+' item(ns) para assistir'))
+ let heading=make('h1',j.sample?j.title.replace(' ','\n'):j.title,j.sample?'sample':'')
+ hero.append(make('small',j.sample?'Cinema abstrato  ·  2026  ·  12 s':[desc,j.year].filter(Boolean).join('  ·  ')),heading)
+ let summary=j.sample?summaries[Number(j.id.slice(5))]+' Curta experimental sem áudio.':j.description
+ if(summary)hero.append(make('p',summary))
  let line=make('div','','line'),fav=state.fav.includes(j.key)
- line.append(make('button',seen?.pos?'▶  Continuar':'▶  Assistir','primary',()=>play(j)),make('button',fav?'✓  Na minha lista':'+  Minha lista','',()=>{state.fav=fav?state.fav.filter(v=>v!==j.key):[...state.fav,j.key];save();render()}))
+ line.append(make('button',seen?.pos?'Continuar':'Assistir','primary',()=>play(j)),make('button',fav?'✓  Na minha lista':'+  Minha lista','',()=>{state.fav=fav?state.fav.filter(v=>v!==j.key):[...state.fav,j.key];save();render()}))
  hero.append(line)
+ if(list.length>1){
+  let dots=make('div','','dots')
+  for(let x of list.slice(0,5)){
+   let dot=make('button','',j===x?'on':'',()=>{focusKey=x.key;render()})
+   dot.setAttribute('aria-label',x.title);dots.append(dot)
+  }
+  hero.append(dots)
+ }
  let groups=new Map()
  for(let item of list){
   let category=mode===2?'Assistidos':mode===1?'Minha lista':term?'Resultados':[...item.genres][0]
@@ -31,15 +61,21 @@ function render(){
   groups.get(category).push(item)
  }
  for(let [name,items] of groups){
-  let row=make('div','','shelf');cat.append(make('h2',name),row)
+  let row=make('div','','shelf'),head=make('div','','rowhead')
+  head.append(make('h2',name));cat.append(head,row)
+  for(let dir of [-1,1]){
+   let arrow=make('button',dir<0?'‹':'›','',()=>row.scrollBy({left:dir*row.clientWidth*.85,behavior:'smooth'}))
+   arrow.setAttribute('aria-label',dir<0?'Anteriores':'Próximos');head.append(arrow)
+  }
+  new ResizeObserver(()=>{for(let b of head.querySelectorAll('button'))b.hidden=row.scrollWidth<=row.clientWidth}).observe(row)
   for(let item of items){
    let tile=make('button','','tile',()=>{focusKey=item.key;render();window.scrollTo(0,0)})
-   let art=make('div','','cover');cover(art,item,false)
+   let art=tile;cover(tile,item,false)
    let n=item.parts.size,k=[...item.parts.values()][0].length
    art.append(make('span',n>1?n+' episódios':k===1?'1 fonte':k+' fontes'))
    let s=state.seen[item.key]
    if(s?.pos&&s.duration){let bar=make('progress');bar.value=s.pos/s.duration;art.append(bar)}
-   tile.append(art,make('b',item.title),make('small',item.sample?'Demonstração  ·  0:12':item.year||item.source));row.append(tile)
+   tile.append(make('b',item.title));row.append(tile)
   }
  }
 }
@@ -80,7 +116,9 @@ function play(j){
  $('episode').hidden=episodes.length===1
  let old=state.seen[j.key]
  $('episode').value=episodes.includes(old?.part)?old.part:episodes[0]
- $('player').showModal();changePart()
+ player.hidden=false;document.body.style.overflow='hidden'
+ document.querySelector('main').inert=document.querySelector('header').inert=true
+ player.focus();full();wake();changePart()
 }
 function changePart(){
  part=Number($('episode').value)
@@ -98,12 +136,12 @@ function applyCaption(){
 }
 function attempt(i,visited){
  stop();attempted=visited
- if(visited.has(i)){$('info').textContent='Todas as fontes falharam. Verifique os links ou tente novamente.';$('screen').replaceChildren(make('button','Tentar novamente','primary',()=>attempt(0,new Set())));return}
+ if(visited.has(i)){wake();$('info').textContent='Todas as fontes falharam. Verifique os links ou tente novamente.';$('screen').replaceChildren(make('button','Tentar novamente','primary',()=>attempt(0,new Set())));return}
  visited.add(i);index=i
  let id=token,r=options[i],v=video=make('video'),started=false
  $('source').value=i
  $('info').textContent='Abrindo fonte '+(i+1)+' de '+options.length+'…'
- $('screen').replaceChildren(v);v.controls=true;v.playsInline=true
+ $('screen').replaceChildren(v);v.controls=true;v.playsInline=true;v.controlsList?.add('nofullscreen');v.onplay=()=>{if(id===token&&!started&&navigator.userActivation?.isActive&&!document.fullscreenElement&&!windowed)full()}
  let stream=/\.m3u8(\?|$)/i.test(r.url)
  $('download').hidden=stream;$('download').href=r.url
  $('download').download=r.source||item.title
@@ -111,9 +149,9 @@ function attempt(i,visited){
  const watch=()=>{clearTimeout(timer);timer=setTimeout(fail,12000)}
  v.onerror=fail
  v.onwaiting=()=>{if(id===token&&!v.paused)watch()}
- v.onpause=()=>{if(id===token&&started)clearTimeout(timer)}
+ v.onpause=()=>{if(id===token&&started){clearTimeout(timer);wake()}}
  v.onloadedmetadata=()=>{if(id===token&&pos&&Number.isFinite(v.duration)&&pos<v.duration)v.currentTime=pos}
- v.onplaying=()=>{if(id!==token)return;started=true;clearTimeout(timer);$('info').textContent=(visited.size>1?'Fonte alternativa ativa  ·  ':'Reproduzindo  ·  ')+r.source+'  ('+(i+1)+'/'+options.length+')'}
+ v.onplaying=()=>{if(id!==token)return;started=true;wake();clearTimeout(timer);$('info').textContent=(visited.size>1?'Fonte alternativa ativa  ·  ':'Reproduzindo  ·  ')+r.source+'  ('+(i+1)+'/'+options.length+')'}
  v.ontimeupdate=()=>{if(id!==token||!started||v.seeking||!v.currentTime)return;pos=v.currentTime;state.seen[item.key]={pos,part,time:Date.now(),duration:v.duration};save()}
  v.onended=()=>{if(id!==token)return;pos=0;state.seen[item.key]={pos,part,time:Date.now()};save();$('info').textContent='Reprodução concluída'}
  watch()
@@ -127,5 +165,38 @@ $('episode').onchange=changePart
 $('source').onchange=()=>attempt(Number($('source').value),new Set())
 $('next').onclick=()=>attempt((index+1)%options.length,new Set())
 $('sub').onchange=e=>{if(e.target.files[0]){if(caption)URL.revokeObjectURL(caption);caption=URL.createObjectURL(e.target.files[0]);applyCaption();e.target.value=''}}
-$('player').onclose=()=>{stop();if(caption)URL.revokeObjectURL(caption);caption=null;render()}
+const player=$('player')
+let idle,windowed=false
+function full(){
+ if(!document.fullscreenElement && player.requestFullscreen){
+  player.requestFullscreen({navigationUI:'hide'}).catch(()=>{$('expand').hidden=false})
+ }
+}
+function wake(){
+ clearTimeout(idle);player.classList.remove('idle')
+ idle=setTimeout(()=>{if(video&&!video.paused&&$('settings').hidden&&!player.querySelector('.hud:hover'))player.classList.add('idle')},2500)
+}
+function leave(){
+ if(player.hidden)return
+ if(document.fullscreenElement)document.exitFullscreen().catch(()=>{})
+ stop();clearTimeout(idle);player.hidden=true;windowed=false;$('settings').hidden=true
+ document.body.style.overflow='';document.querySelector('main').inert=document.querySelector('header').inert=false
+ if(caption)URL.revokeObjectURL(caption);caption=null;render()
+ document.querySelector('#hero .primary')?.focus({preventScroll:true})
+}
+document.addEventListener('fullscreenchange',()=>{
+ $('expand').textContent=document.fullscreenElement?'Sair da tela cheia':'Tela cheia'
+ if(!document.fullscreenElement&&!player.hidden)windowed=true
+ wake()
+})
+$('back').onclick=leave
+$('tools').onclick=()=>{$('settings').hidden=!$('settings').hidden;wake()}
+$('expand').onclick=()=>{if(document.fullscreenElement){windowed=true;document.exitFullscreen().catch(()=>{})}else{windowed=false;full()}}
+for(let event of ['pointermove','pointerdown','focusin'])player.addEventListener(event,wake)
+document.addEventListener('keydown',e=>{
+ if(player.hidden)return
+ wake()
+ if(e.key==='Escape'){e.preventDefault();leave()}
+ if(e.key.toLowerCase()==='f'&&e.target.tagName!=='SELECT')$('expand').click()
+})
 render()

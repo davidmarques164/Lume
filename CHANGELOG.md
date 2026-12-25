@@ -1,5 +1,12 @@
 # Histórico de versões
 
+## 0.2
+
+- Interface cinematográfica com capas em fileiras horizontais.
+- Tela cheia automática nos botões Assistir e Continuar.
+- Preservação da tela cheia durante a troca de fonte.
+- Controles ocultáveis e atalho F para alternar tela cheia.
+
 ## 0.1
 
 - Catálogo unificado de mídias locais e listas JSON/M3U.

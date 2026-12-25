@@ -1,11 +1,11 @@
-# Lume 0.1 • Windows x64
+# Lume 0.2 • Windows x64
 
 Versão experimental independente. Extraia o ZIP inteiro e abra **Lume.exe**. O inicializador usa Edge ou Chrome em janela própria. Também é possível abrir **index.html** diretamente no navegador. Mantenha os arquivos juntos. O executável não tem assinatura digital.
 
 ## Teste em menos de um minuto
 
-1. Clique em **Assistir** em Horizonte solar. A primeira fonte é inválida de propósito. A segunda reproduz um clipe abstrato silencioso de 12 segundos. O rodapé indica a troca.
-2. Feche o player com Esc. Selecione outra capa e use **Minha lista** para salvar o título. O histórico permite continuar a reprodução.
+1. Clique em **Assistir** em Horizonte solar. A primeira fonte é inválida de propósito. A segunda reproduz um clipe abstrato silencioso de 12 segundos. A barra superior indica a troca.
+2. Use Voltar para fechar o player. Selecione outra capa e use **Minha lista** para salvar o título. O histórico permite continuar a reprodução.
 3. Em **+ Fontes**, escolha vídeos do computador, listas M3U ou arquivos JSON. Também é possível digitar título e URL direta. Oculte os exemplos quando desejar.
 
 ## Catálogo
@@ -29,3 +29,18 @@ O player tenta a maior qualidade informada e muda de fonte após erro ou 12 segu
 - Use catálogos confiáveis. As capas remotas são acessadas ao exibir a lista. Vídeos precisam de codecs compatíveis. HLS pode exigir autorização CORS no servidor. Importe listas de canais com URLs absolutas. Para playlists HLS de reprodução, use Link direto.
 - Este protótipo não executa extensões Android .cs3, não interpreta páginas de sites, não implementa DRM nem gerencia uma fila de downloads. A interface usa tecnologias web. O módulo Compose e o motor Android do CloudStream não estão incorporados.
 - Testes de catálogo com Node.js em tests/catalog.js. Para recompilar o inicializador com ziglang 0.13.0 em Linux, execute bash Lume/src/build.sh a partir da pasta que contém Lume. Para regenerar os vídeos com FFmpeg, execute bash Lume/src/generate.sh no mesmo local.
+
+## Controles da versão 0.2
+
+Assistir e Continuar solicitam tela cheia. Se o navegador bloquear, o vídeo ocupa a janela. Pressione F para alternar ou mova o mouse e use Tela cheia. Em Opções ficam as fontes, os episódios, as legendas e o download. Voltar retorna ao catálogo. As capas da demonstração são ilustrações originais. Os clipes experimentais permanecem os mesmos.
+
+Para atualizar, feche o Lume e extraia a pasta Lume sobre a anterior, mantendo o caminho de index.html e o mesmo perfil do navegador para preservar as preferências locais.
+
+## Interface
+
+![Interface da versão 0.2](docs/interface.png)
+
+## Versões
+
+A versão está no arquivo VERSION. O histórico das mudanças está em [CHANGELOG.md](CHANGELOG.md).
+Os pacotes de distribuição ficam em [Releases](https://github.com/davidmarques164/Lume/releases).
