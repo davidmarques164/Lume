@@ -1,4 +1,4 @@
-const defaults={repos:[],muted:[],log:[],autoNext:true,autoFull:true,resume:true,speed:'1',resolution:'0'}
+const defaults={autoplay:true,repos:[],muted:[],log:[],autoNext:true,autoFull:true,resume:true,speed:'1',resolution:'0'}
 for(let [k,v] of Object.entries(defaults))state[k]??=v
 function rank(r){
  let q=quality(r.quality),cap=Number(state.resolution)
@@ -24,12 +24,13 @@ function draw(){
  for(let repo of state.repos){
   let [box,line]=entry('repos',repo.name+' · '+repo.plugins.length)
   if(repo.url)line.append(make('button','Atualizar','',()=>run(()=>importURL(repo.url,true))))
-  line.append(make('button','Remover','',()=>{state.repos=state.repos.filter(x=>x!==repo);commit()}))
+  line.append(make('button','Remover','',()=>{state.repos=state.repos.filter(x=>x!==repo);if(!state.repos.some(r=>r.plugins.some(supported)))state.webRows=[];commit()}))
   box.append(make('p',repo.url||'Importado de arquivo'))
   for(let p of repo.plugins){
    if(!norm([p.name,p.language,...p.types].join(' ')).includes(norm($('filter').value)))continue
    let block=make('article')
    block.append(make('b',p.name+' · v'+p.version),make('p',[p.language,...p.types].filter(Boolean).join(' · ')),make('small','Extensão CloudStream detectada. A execução de .cs3 exige o ambiente Android e ainda não está disponível no Lume.'))
+   if(supported(p)){block.lastChild.remove();providerControls(p,block)}
    box.append(block)
   }
   if(repo.warnings.length)box.append(make('p',repo.warnings.join(' ')))
@@ -42,7 +43,7 @@ function draw(){
  if(!state.rows.length)$('feeds').textContent='Nenhuma fonte remota de vídeo adicionada.'
  for(let x of state.log)entry('log',x.title+' · '+new Date(x.date).toLocaleString('pt-BR'))
  if(!state.log.length)$('log').textContent='Nenhum download solicitado.'
- for(let key of ['autoFull','resume','autoNext','speed','resolution']){
+ for(let key of ['autoplay','autoFull','resume','autoNext','speed','resolution']){
   let el=$(key),prop=el.type==='checkbox'?'checked':'value'
   el[prop]=state[key];el.onchange=()=>{state[key]=el[prop];save();render()}
  }
@@ -54,8 +55,12 @@ async function ingest(raw,url,name,force=false){
  if(force||obj?.pluginLists||Array.isArray(obj)&&obj.some(r=>r?.internalName||r?.url?.endsWith?.('.cs3'))){
   let repo=await inspectRepo(obj,url)
   let key=x=>x.url||x.name
+  let prev=state.repos.find(x=>key(x)===key(repo))
+  let provider=repo.plugins.find(supported)
+  if(provider)provider.enabled=prev?.plugins.find(supported)?.enabled??true
   state.repos=state.repos.filter(x=>key(x)!==key(repo));state.repos.push(repo)
   $('filter').value='';panel('extensions');commit()
+  if(provider?.enabled)return repo.name+' • '+await activate(provider)
   return repo.name+' • '+repo.plugins.length+' extensão(ões) detectada(s).'
  }
  let rows=parseList(raw,name)
@@ -122,7 +127,7 @@ $('restore').onchange=async e=>{
   let {lume,state:s}=JSON.parse(await file.text())
   if(lume!==3||!['rows','fav','log','repos','muted'].every(k=>Array.isArray(s[k]))||!s.seen||s.rows.some(r=>typeof r.title!=='string'||!/^https?:\/\//i.test(r.url))||s.repos.some(r=>!Array.isArray(r.plugins)||r.url&&!/^https:\/\//i.test(r.url)))throw Error()
   if(!confirm('Substituir a biblioteca e as configurações atuais?'))return
-  state=s;render();draw();save();notice('Biblioteca restaurada.')
+  state={...defaults,...s};render();draw();save();notice('Biblioteca restaurada.')
  }catch{state=prior;commit();notice('Arquivo de backup inválido.')}
 }
 render()

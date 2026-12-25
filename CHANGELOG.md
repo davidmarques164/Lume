@@ -1,5 +1,12 @@
 # Histórico de versões
 
+## 0.4
+
+- Serviço local para Windows e adaptador de catálogo Ninja2 HD.
+- Importação de páginas salvas e extensão opcional para Edge e Chrome.
+- Detalhes de títulos, acesso ao provedor e reprodução de mídia direta compatível.
+- Fila de downloads local com cancelamento e reprodução sequencial de episódios.
+
 ## 0.3
 
 - Detecção e atualização dos metadados de repositórios CloudStream, sem execução de arquivos .cs3.

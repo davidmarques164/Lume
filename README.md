@@ -1,14 +1,26 @@
-# Lume 0.3 • Windows x64
+# Lume 0.4 para Windows x64
 
-Versão experimental independente. Extraia o ZIP inteiro e abra **Lume.exe**. O inicializador usa Edge ou Chrome em janela própria. Também é possível abrir **index.html** diretamente no navegador. Mantenha os arquivos juntos. O executável não tem assinatura digital.
+Extraia a pasta inteira e abra **Lume.exe**. A versão portátil usa o Edge ou o Chrome. O executável não é assinado. O serviço atende apenas em 127.0.0.1:49762 e encerra após cerca de dez minutos sem comunicação. Abrir index.html diretamente mantém o modo básico sem o serviço.
 
-## Fontes e extensões
+**Migração da 0.3.** Antes de substituir a versão antiga, abra Menu → Configurações → Exportar biblioteca. No novo aplicativo use Restaurar e ative o adaptador em Menu → Extensões. A mudança de endereço de arquivo para servidor local cria um armazenamento separado no navegador.
 
-Cole um endereço HTTPS em **+ Fontes** e clique em **Adicionar**. Para cadastrar um manifesto sem extensão no endereço, use **Menu → Extensões → Adicionar repositório**. O Lume lê repo.json, consulta pluginLists e mostra nome, versão, idioma e tipos. Também aceita plugins.json diretamente. Use Atualizar para buscar versões novas.
+## Ninja2 HD
 
-A leitura dos metadados não instala nem executa extensões Android .cs3. Um repositório desse tipo não acrescenta filmes ao catálogo. Para reproduzir, use vídeos locais, endereços diretos ou catálogos compatíveis. Os servidores de listas remotas precisam permitir CORS.
+Cole o endereço HTTPS do repo.json em **+ Fontes → Adicionar**. O Lume segue pluginLists e reconhece RedeCanaisHDProvider. O adaptador Windows tenta sincronizar os títulos da página inicial. Em **Menu → Extensões** você pode sincronizar novamente, buscar, carregar filmes ou séries, desativar e remover. O catálogo local guarda até 1.500 entradas. Use fontes e conteúdo que você tem autorização para acessar.
 
-Em **Biblioteca**, alterne entre favoritos e vídeos em andamento. **Menu → Configurações** permite escolher qualidade preferida entre as fontes informadas, velocidade, tela cheia, retomada, troca automática e backup local. **Downloads** registra solicitações ao navegador, sem confirmar o término da transferência.
+O provedor pode pedir verificação ou recusar acesso. Nesse caso, abra o site no navegador e salve a página do catálogo com Ctrl+S. Em Extensões, use **Importar página HTML**. Outra opção é instalar o botão de envio no navegador.
+
+1. No mesmo navegador e perfil do Lume, abra edge://extensions ou chrome://extensions.
+2. Ative o modo de desenvolvedor, escolha Carregar sem compactação e selecione a pasta **navegador** deste pacote.
+3. Com o Lume aberto e o adaptador ativo, acesse a listagem no site. Clique na extensão **Enviar catálogo ao Lume** e em **Enviar catálogo**. Ela envia título, ano, capa e endereço da página por ação do usuário. Nenhum cookie é exportado.
+
+Ao selecionar **Ver detalhes**, o Lume tenta obter sinopse, temporadas e episódios. O botão **Assistir no Lume** aparece para vídeos diretos compatíveis publicados na página. Se o site usa um player incorporado ou requer uma sessão, selecione **Abrir no provedor**. Nesse caso, a tela cheia, o histórico e a troca de fontes dependem do site. O adaptador não executa binários Android. Outros arquivos .cs3 têm apenas os metadados listados.
+
+## Downloads e episódios
+
+Em **Opções**, use **Adicionar à fila** ou **Baixar episódios**. Escolha uma pasta e mantenha a janela aberta. Em **Menu → Downloads**, acompanhe o progresso ou cancele. A fila funciona para vídeos diretos com permissão CORS e acesso à pasta pelo navegador. Links HLS e players externos ficam fora da fila. O botão Baixar usa o navegador. A fila não é retomada após encerrar o programa.
+
+Ative a reprodução automática do próximo episódio em Configurações para séries com links diretos. Para compilar, use Go 1.24 ou superior e execute `sh src/build.sh` na raiz. Consulte [testes](src/test.md) e [histórico](CHANGELOG.md).
 
 ## Teste em menos de um minuto
 
@@ -35,14 +47,11 @@ O player tenta a maior qualidade informada e muda de fonte após erro ou 12 segu
 
 - Favoritos, histórico e endereços importados ficam no armazenamento local do navegador, que pode variar conforme o caminho da pasta e o perfil. Arquivos do computador precisam ser selecionados novamente ao reabrir. Evite URLs com segredos. Remover fontes limpa os catálogos importados e mantém favoritos e histórico.
 - Use catálogos confiáveis. As capas remotas são acessadas ao exibir a lista. Vídeos precisam de codecs compatíveis. HLS pode exigir autorização CORS no servidor. Importe listas de canais com URLs absolutas. Para playlists HLS de reprodução, use Link direto.
-- Este protótipo não executa extensões Android .cs3, não interpreta páginas de sites, não implementa DRM nem gerencia uma fila de downloads. A interface usa tecnologias web. O módulo Compose e o motor Android do CloudStream não estão incorporados.
-- Testes de catálogo com Node.js em tests/catalog.js. Para recompilar o inicializador com ziglang 0.13.0 em Linux, execute bash Lume/src/build.sh a partir da pasta que contém Lume. Para regenerar os vídeos com FFmpeg, execute bash Lume/src/generate.sh no mesmo local.
-
 ## Controles de reprodução
 
 Assistir e Continuar solicitam tela cheia. Se o navegador bloquear, o vídeo ocupa a janela. Pressione F para alternar ou mova o mouse e use Tela cheia. Em Opções ficam as fontes, os episódios, as legendas e o download. Voltar retorna ao catálogo. As capas da demonstração são ilustrações originais. Os clipes experimentais permanecem os mesmos.
 
-Para atualizar, feche o Lume e extraia a pasta Lume sobre a anterior, mantendo o caminho de index.html e o mesmo perfil do navegador para preservar as preferências locais.
+Mantenha o mesmo perfil do navegador nas próximas atualizações.
 
 ## Interface
 

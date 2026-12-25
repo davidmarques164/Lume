@@ -28,7 +28,7 @@ function cover(e,item,shade){
 }
 window.addEventListener('scroll',()=>document.querySelector('header').classList.toggle('scrolled',scrollY>30))
 function render(){
- let list=merge([...state.rows.filter(r=>!state.muted?.includes(r.source)),...local,...(state.demo?samples:[])])
+ let list=merge([...state.rows.filter(r=>!state.muted?.includes(r.source)),...local,...(activeProvider()?(state.webRows||[]).filter(r=>validPage(r.url)):[]),...(state.demo?samples:[])])
  let term=norm($('search').value)
  list=list.filter(j=>norm([j.title,...j.genres].join(' ')).includes(term)&&(!mode||(mode===1?(ongoing?state.seen[j.key]?.pos:state.fav.includes(j.key)):state.seen[j.key])))
  $('library').hidden=mode!==1;$('favs').classList.toggle('primary',!ongoing);$('progress').classList.toggle('primary',ongoing)
@@ -46,7 +46,9 @@ function render(){
  let summary=j.sample?summaries[Number(j.id.slice(5))]+' Curta experimental sem áudio.':j.description
  if(summary)hero.append(make('p',summary))
  let line=make('div','','line'),fav=state.fav.includes(j.key)
- line.append(make('button',seen?.pos&&state.resume?'Continuar':'Assistir','primary',()=>play(j)),make('button',fav?'✓  Na minha lista':'+  Minha lista','',()=>{state.fav=fav?state.fav.filter(v=>v!==j.key):[...state.fav,j.key];save();render()}))
+ line.append(make('button',j.web?'Ver detalhes':seen?.pos&&state.resume?'Continuar':'Assistir','primary',()=>{if(j.web){$('details').dataset.url=j.url;showPage(j)}else play(j)}),make('button',fav?'✓  Na minha lista':'+  Minha lista','',()=>{state.fav=fav?state.fav.filter(v=>v!==j.key):[...state.fav,j.key];save();render()}))
+ let web=[...j.parts.values()].flat().find(r=>r.web)
+ if(web&&!j.web&&validPage(web.url))line.append(external(web.url,'Abrir no provedor'))
  hero.append(line)
  if(list.length>1){
   let dots=make('div','','dots')
@@ -107,7 +109,7 @@ function play(j){
 function changePart(){
  part=Number($('episode').value)
  let old=state.seen[item.key];pos=state.resume&&old?.part===part?old.pos:0
- options=[...item.parts.get(part)].sort((a,b)=>rank(b)-rank(a))
+ options=[...item.parts.get(part)].filter(r=>!r.web).sort((a,b)=>rank(b)-rank(a))
  $('heading').textContent=item.title
  $('source').replaceChildren(...options.map((r,i)=>new Option([i+1,r.source,qname(quality(r.quality))].filter(Boolean).join(' · '),i)))
  $('next').disabled=options.length<2
@@ -127,6 +129,7 @@ function attempt(i,visited){
  $('info').textContent='Abrindo fonte '+(i+1)+' de '+options.length+'…'
  $('screen').replaceChildren(v);v.controls=true;v.defaultPlaybackRate=v.playbackRate=Number(state.speed);v.playsInline=true;v.controlsList?.add('nofullscreen');v.onplay=()=>{if(id===token&&!started&&navigator.userActivation?.isActive&&!document.fullscreenElement&&!windowed)full()}
  let stream=/\.m3u8(\?|$)/i.test(r.url)
+ $('queueOne').hidden=stream||!window.showDirectoryPicker;$('queueAll').hidden=item.parts.size<2||!window.showDirectoryPicker
  $('download').hidden=stream;$('download').href=r.url
  $('download').download=r.source||item.title
  const fail=()=>{if(id===token)attempt((i+1)%options.length,visited)}
@@ -137,7 +140,7 @@ function attempt(i,visited){
  v.onloadedmetadata=()=>{if(id===token&&pos&&Number.isFinite(v.duration)&&pos<v.duration)v.currentTime=pos}
  v.onplaying=()=>{if(id!==token)return;started=true;wake();clearTimeout(timer);$('info').textContent=(visited.size>1?'Fonte alternativa ativa  ·  ':'Reproduzindo  ·  ')+r.source+'  ('+(i+1)+'/'+options.length+')'}
  v.ontimeupdate=()=>{if(id!==token||!started||v.seeking||!v.currentTime)return;pos=v.currentTime;state.seen[item.key]={pos,part,time:Date.now(),duration:v.duration};save()}
- v.onended=()=>{if(id!==token)return;pos=0;state.seen[item.key]={pos,part,time:Date.now()};save();$('info').textContent='Reprodução concluída'}
+ v.onended=()=>{if(id!==token)return;pos=0;state.seen[item.key]={pos,part,time:Date.now()};save();$('info').textContent='Reprodução concluída';if(state.autoplay&&$('episode').selectedIndex+1<$('episode').options.length){$('episode').selectedIndex++;changePart()}}
  watch()
  if(stream&&window.Hls&&Hls.isSupported()){
   hls=new Hls();hls.on(Hls.Events.ERROR,(_,e)=>{if(e.fatal)fail()});hls.loadSource(r.url);hls.attachMedia(v)
@@ -183,4 +186,3 @@ document.addEventListener('keydown',e=>{
  if(e.key==='Escape'){e.preventDefault();leave()}
  if(e.key.toLowerCase()==='f'&&e.target.tagName!=='SELECT')$('expand').click()
 })
-render()

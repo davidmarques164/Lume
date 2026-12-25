@@ -1,0 +1,31 @@
+name: Verificar aplicativo no Windows
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+      - name: Executar testes do serviço
+        run: go test src/lume.go src/lume_test.go
+      - name: Validar inicialização e arquivos do pacote
+        shell: pwsh
+        run: |
+          $app = Start-Process -FilePath "$PWD\Lume.exe" -PassThru
+          try {
+            Start-Sleep -Seconds 4
+            $url = "http://127.0.0.1:49762/"
+            $ping = Invoke-WebRequest ($url + "alive") -Headers @{"X-Lume"="1"}
+            if ($ping.Content.ToString() -ne "Lume") { throw "Serviço indisponível" }
+            foreach ($path in @("","bridge.js","queue.js","app.js","core.js","menus.js","cinema.css","media/1.mp4")) {
+              $reply = Invoke-WebRequest ($url + $path)
+              if ($reply.StatusCode -ne 200 -or $reply.RawContentLength -lt 100) { throw "Falha em $path" }
+            }
+          } finally {
+            if (-not $app.HasExited) { Stop-Process -Id $app.Id }
+          }
