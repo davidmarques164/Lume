@@ -39,6 +39,9 @@ fun main(args:Array<String>) = runBlocking {
         }
         output.println("OK")
     } else {
+        object:BasePlugin() {
+            override fun load() { registerMainAPI(com.ninja2.redecanaishd.RedeCanaisHDProvider()) }
+        }.apply { filename="Ninja2 HD"; load() }
         File("plugins").listFiles().orEmpty().filter { it.extension=="jar" }.sortedBy { it.name }.forEach { file ->
             runCatching {
                 val cls=ZipFile(file).use { zip ->
