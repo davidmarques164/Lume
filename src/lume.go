@@ -18,8 +18,9 @@ import (
 	"time"
 )
 
-const host = "127.0.0.1:49762"
-const home = "http://" + host + "/"
+var host = "127.0.0.1:17642"
+var home = "http://" + host + "/"
+
 const base = "https://www.redecanaishd.win"
 
 var site = regexp.MustCompile(`^(www\.)?redecanaishd\.(center|win|diy)$`)
@@ -164,18 +165,30 @@ func launch() {
 func main() {
 	exe, _ := os.Executable()
 	os.Chdir(filepath.Dir(exe))
-	l, err := net.Listen("tcp4", host)
-	if err != nil {
-		req, _ := http.NewRequest("GET", home+"alive", nil)
-		req.Header.Set("X-Lume", "1")
-		if res, e := (&http.Client{Timeout: 2 * time.Second}).Do(req); e == nil {
-			defer res.Body.Close()
-			b, _ := io.ReadAll(io.LimitReader(res.Body, 10))
-			if string(b) == "Lume" {
-				launch()
-				return
+	var l net.Listener
+	var err error
+	for _, port := range []string{"17642", "17643", "17644"} {
+		host = "127.0.0.1:" + port
+		home = "http://" + host + "/"
+		l, err = net.Listen("tcp4", host)
+		if err == nil {
+			break
+		}
+
+		if err != nil {
+			req, _ := http.NewRequest("GET", home+"alive", nil)
+			req.Header.Set("X-Lume", "1")
+			if res, e := (&http.Client{Timeout: 2 * time.Second}).Do(req); e == nil {
+				defer res.Body.Close()
+				b, _ := io.ReadAll(io.LimitReader(res.Body, 10))
+				if string(b) == "Lume" {
+					launch()
+					return
+				}
 			}
 		}
+	}
+	if err != nil {
 		if runtime.GOOS == "windows" {
 			exec.Command("rundll32.exe", "url.dll,FileProtocolHandler", filepath.Join(filepath.Dir(exe), "index.html")).Start()
 		}
@@ -191,6 +204,6 @@ func main() {
 			}
 		}
 	}()
-	launch()
+	go launch()
 	server.Serve(l)
 }

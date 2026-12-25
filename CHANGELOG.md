@@ -1,5 +1,9 @@
 # Histórico de versões
 
+## 0.4.1
+
+- Portas alternativas e verificação de inicialização no Windows.
+
 ## 0.4
 
 - Serviço local para Windows e adaptador de catálogo Ninja2 HD.

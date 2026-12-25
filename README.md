@@ -1,6 +1,6 @@
-# Lume 0.4 para Windows x64
+# Lume 0.4.1 para Windows x64
 
-Extraia a pasta inteira e abra **Lume.exe**. A versão portátil usa o Edge ou o Chrome. O executável não é assinado. O serviço atende apenas em 127.0.0.1:49762 e encerra após cerca de dez minutos sem comunicação. Abrir index.html diretamente mantém o modo básico sem o serviço.
+Extraia a pasta inteira e abra **Lume.exe**. A versão portátil usa o Edge ou o Chrome. O executável não é assinado. O serviço atende apenas em 127.0.0.1 nas portas 17642 a 17644 e encerra após cerca de dez minutos sem comunicação. Abrir index.html diretamente mantém o modo básico sem o serviço.
 
 **Migração da 0.3.** Antes de substituir a versão antiga, abra Menu → Configurações → Exportar biblioteca. No novo aplicativo use Restaurar e ative o adaptador em Menu → Extensões. A mudança de endereço de arquivo para servidor local cria um armazenamento separado no navegador.
 

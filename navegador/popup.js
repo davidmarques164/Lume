@@ -4,7 +4,7 @@ document.querySelector('#send').onclick=async()=>{
   let [tab]=await chrome.tabs.query({active:true,currentWindow:true})
   if(!/^https:\/\/(www\.)?redecanaishd\.(center|win|diy)\//i.test(tab.url))throw Error('Abra uma página do catálogo Ninja2 HD.')
   let tabs=await chrome.tabs.query({url:'http://127.0.0.1/*'})
-  let app=tabs.find(t=>t.url?.startsWith('http://127.0.0.1:49762/'))
+  let app=tabs.find(t=>/^http:\/\/127\.0\.0\.1:1764[234]\//.test(t.url))
   if(!app)throw Error('Abra Lume.exe no mesmo perfil do navegador.')
   const [{result:rows}]=await chrome.scripting.executeScript({target:{tabId:tab.id},func:()=>{
    return [...document.querySelectorAll('a[href*="/online/"]')].slice(0,500).map(a=>{

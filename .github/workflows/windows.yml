@@ -18,12 +18,20 @@ jobs:
         run: |
           $app = Start-Process -FilePath "$PWD\Lume.exe" -PassThru
           try {
-            Start-Sleep -Seconds 4
-            $url = "http://127.0.0.1:49762/"
-            $ping = Invoke-WebRequest ($url + "alive") -Headers @{"X-Lume"="1"}
-            if ($ping.Content.ToString() -ne "Lume") { throw "Serviço indisponível" }
+            $url = $null
+            for ($i=0; $i -lt 20 -and !$url; $i++) {
+              Start-Sleep -Seconds 1
+              if ($app.HasExited) { throw "Lume encerrou com código $($app.ExitCode)" }
+              foreach ($port in 17642,17643,17644) {
+                $candidate="http://127.0.0.1:$port/"
+                $ping = curl.exe --noproxy "*" -sf --max-time 2 -H "X-Lume: 1" "${candidate}alive"
+                if ($ping -eq "Lume") { $url=$candidate; break }
+              }
+            }
+            if (!$url) { throw "Serviço indisponível" }
+            Write-Output $url
             foreach ($path in @("","bridge.js","queue.js","app.js","core.js","menus.js","cinema.css","media/1.mp4")) {
-              $reply = Invoke-WebRequest ($url + $path)
+              $reply = Invoke-WebRequest -NoProxy ($url + $path)
               if ($reply.StatusCode -ne 200 -or $reply.RawContentLength -lt 100) { throw "Falha em $path" }
             }
           } finally {

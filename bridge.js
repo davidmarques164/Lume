@@ -1,5 +1,5 @@
 // Adaptador Windows do catálogo Ninja2 HD. Não executa código recebido da rede.
-const nativeLume=location.origin==='http://127.0.0.1:49762'
+const nativeLume=location.hostname==='127.0.0.1'&&['17642','17643','17644'].includes(location.port)
 const providerName='Ninja2 HD'
 const supported=p=>/RedeCanaisHDProvider/i.test(p.name)||/\/RedeCanaisHDProvider\.cs3$/i.test(p.url)
 const activeProvider=()=>(state.repos||[]).some(r=>r.plugins.some(p=>supported(p)&&p.enabled))
