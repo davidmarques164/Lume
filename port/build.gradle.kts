@@ -8,6 +8,7 @@ dependencies {
     implementation(libs.kotlinx.coroutines.core)
     implementation(libs.kotlinx.atomicfu)
     implementation(libs.jsoup)
+    implementation("org.jspecify:jspecify:1.0.0")
     implementation(libs.nicehttp)
     implementation(libs.json)
 }
