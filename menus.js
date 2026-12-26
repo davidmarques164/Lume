@@ -94,7 +94,7 @@ async function run(fn){
  controls.forEach(b=>b.disabled=true);notice('Lendo a fonte…')
  try{
   let result=await fn();notice(result);$('url').value=$('repoURL').value=$('title').value=''
- }catch(e){notice('Falha na leitura. '+e.message+' Verifique o endereço, a conexão e as permissões de acesso do servidor.')}
+ }catch(e){notice(e.message.trim()||'Não foi possível concluir a operação.')}
  finally{controls.forEach(b=>b.disabled=false)}
 }
 $('liet').onclick=()=>run(()=>importURL(lietRepoURL,true))

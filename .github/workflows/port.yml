@@ -47,7 +47,7 @@ jobs:
           if ($LASTEXITCODE) { exit 1 }
           Copy-Item *.js,*.css,*.html,LICENSE*,NOTICE.md,README.md,media,navegador,Lume.exe -Destination bundle -Recurse
           Copy-Item upstream/port/build/install/port/lib bundle/lib -Recurse
-          jlink --add-modules java.se,jdk.httpserver,jdk.crypto.ec,jdk.unsupported,jdk.charsets,jdk.localedata --strip-debug --no-header-files --no-man-pages --output bundle/runtime
+          jlink --add-modules java.se,jdk.httpserver,jdk.crypto.ec,jdk.unsupported,jdk.charsets,jdk.localedata,jdk.zipfs --strip-debug --no-header-files --no-man-pages --output bundle/runtime
           if ($LASTEXITCODE) { exit 1 }
           bundle/runtime/bin/java.exe -cp "bundle/lib/*" lume.MainKt --test
       - name: Verificar pacote e criar ZIP
@@ -59,6 +59,8 @@ jobs:
             $query = [uri]::EscapeDataString('{"op":"providers"}')
             $r = Invoke-WebRequest "http://127.0.0.1:17642/engine?q=$query" -Headers @{"X-Lume"="1"} -TimeoutSec 30
             if ($r.Content.Trim() -ne '[]') { throw "Falha no núcleo" }
+            python tests/install.py
+            if ($LASTEXITCODE) { exit 1 }
           } finally { Stop-Process -Id $app.Id -ErrorAction SilentlyContinue }
           Compress-Archive -Path bundle/* -DestinationPath Lume-Windows-x64.zip
           (Get-FileHash Lume-Windows-x64.zip).Hash + '  Lume-Windows-x64.zip' | Set-Content -Encoding ascii SHA256SUMS.txt

@@ -198,7 +198,7 @@ func managePlugins(w http.ResponseWriter, r *http.Request) {
 			}
 			archive, err := zip.OpenReader(out)
 			if err != nil {
-				http.Error(w, "Conversão incompleta", 422)
+				http.Error(w, "O conversor não gerou um JAR válido. Extraia o ZIP completo do Lume em uma pasta nova e tente novamente.", 422)
 				return
 			}
 			_, err = archive.Open(strings.ReplaceAll(info.Class, ".", "/") + ".class")
