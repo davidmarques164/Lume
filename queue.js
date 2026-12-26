@@ -65,17 +65,17 @@ async function processJob(j){
    updateJobs()
 }
 async function enqueueVideo(r,title){
- if(!r||r.web||/\.m3u8(?:$|\?)/i.test(r.url)||!/^https?:|^blob:|^media\//.test(r.url))return
+ if(!r||r.web||r.hls||/\.m3u8(?:$|\?)/i.test(r.url)||!/^https?:|^blob:|^media\//.test(r.url))return 'Formato indisponível para download.'
  let dir=destination
  if(!dir){await folder();dir=destination}
- if(jobs.some(j=>j.url===r.url&&['Na fila','Baixando'].includes(j.status)))return
+ if(jobs.some(j=>j.url===r.url&&['Na fila','Baixando'].includes(j.status)))return 'Este vídeo já está na fila.'
  jobs.push({title,url:r.url,dir,bytes:0,status:'Na fila',ctrl:new AbortController()})
  updateJobs();processQueue()
 }
 $('queueOne').onclick=async()=>{
  try{
-  await enqueueVideo(options[index],item.title+(part%10000?' T'+Math.floor(part/10000)+' E'+part%10000:''))
-  $('info').textContent='Adicionado. Acompanhe em Menu → Downloads.'
+  const message=await enqueueVideo(options[index],item.title+(part%10000?' T'+Math.floor(part/10000)+' E'+part%10000:''))
+  $('info').textContent=message||'Adicionado. Acompanhe em Menu → Downloads.'
  }catch(e){$('info').textContent=e.message}
 }
 $('queueAll').onclick=async()=>{

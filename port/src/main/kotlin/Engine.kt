@@ -36,7 +36,8 @@ object Engine {
                     } else original
                     val page = q.path("page").asInt(1).coerceIn(1,1000)
                     val cards = java.util.concurrent.ConcurrentHashMap<String,String>()
-                    fun card(r: SearchResponse, category: String) = mapOf(
+                    fun card(r: SearchResponse, category: String, more:Boolean, section:Int) = mapOf(
+                        "more" to more, "section" to section,
                         "year" to when(r) {
                             is MovieSearchResponse -> r.year
                             is TvSeriesSearchResponse -> r.year
@@ -45,16 +46,20 @@ object Engine {
                         },
                         "title" to r.name,"url" to cards.computeIfAbsent(r.url) { ref(api,it) },"source" to api.name,
                         "poster" to r.posterUrl,"type" to r.type?.name,"category" to category,"cs" to true)
-                    if(op=="search") api.search(q.path("term").asText(),page)?.items.orEmpty().map { card(it,"Busca") }
+                    if(op=="search") api.search(q.path("term").asText(),page)?.let { result ->
+                        result.items.map { card(it,"Busca",result.hasNext,0) }
+                    }.orEmpty()
                     else {
                         val failures=Collections.synchronizedList(mutableListOf<Throwable>())
-                        suspend fun fetch(p:MainPageData):List<Map<String,Any?>> {
+                        suspend fun fetch(p:MainPageData,section:Int):List<Map<String,Any?>> {
                             return try {
                                 val timeout=api.getMainPageTimeoutMs?.coerceIn(1000L,22000L) ?: 10000L
                                 val groups=withTimeoutOrNull(timeout) {
-                                    api.getMainPage(page, MainPageRequest(p.name,p.data,p.horizontalImages))?.items.orEmpty()
+                                    api.getMainPage(page, MainPageRequest(p.name,p.data,p.horizontalImages))?.let { groups ->
+                                        groups.items.flatMap { group -> group.list.map { card(it,group.name,groups.hasNext,section) } }
+                                    }.orEmpty()
                                 } ?: error("Tempo esgotado em ${p.name}")
-                                groups.flatMap { group -> group.list.map { card(it,group.name) } }
+                                groups
                             } catch(e:Throwable) {
                                 if(e is CancellationException) throw e
                                 failures.add(e)
@@ -64,10 +69,13 @@ object Engine {
                         val rows=mutableListOf<Map<String,Any?>>()
                         val start=System.nanoTime()
                         val delayMs=if(page==1)api.sequentialMainPageDelay else api.sequentialMainPageScrollDelay
-                        for(batch in api.mainPage.ifEmpty { listOf(MainPageData("", "", false)) }.chunked(if(api.sequentialMainPage)1 else 3)){
+                        val sections=q.path("sections").map { it.asInt(-1) }.toSet()
+                        val selected=api.mainPage.ifEmpty { listOf(MainPageData("", "", false)) }.withIndex()
+                            .filter { page==1 || sections.isEmpty() || it.index in sections }
+                        for(batch in selected.chunked(if(api.sequentialMainPage)1 else 3)){
                             if(System.nanoTime()-start>16_000_000_000L)break
-                            if(api.sequentialMainPage && batch.first()!=api.mainPage.firstOrNull())delay(delayMs)
-                            rows.addAll(coroutineScope { batch.map { p -> async(Dispatchers.IO){fetch(p)} }.awaitAll().flatten() })
+                            if(api.sequentialMainPage && batch.first()!=selected.first())delay(delayMs)
+                            rows.addAll(coroutineScope { batch.map { p -> async(Dispatchers.IO){fetch(p.value,p.index)} }.awaitAll().flatten() })
                         }
                         if(rows.isEmpty())failures.firstOrNull()?.let { throw it }
                         rows

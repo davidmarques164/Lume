@@ -8,8 +8,24 @@ async function csQuery(q){
  if(!Array.isArray(data))throw Error(data.error||'Resposta inválida')
  return data
 }
-let csPage=1, csLast=''
-for(const id of ['csLang','csType'])$(id).onchange=()=>{state[id]=$(id).value;refreshCS(csLast)}
+let csPage=1, csLast='',homeCache=null, nextSections=new Map()
+function resetSearch(){
+ if(!csLast)return
+ $('csTerm').value=''
+ if(!homeCache){refreshCS();return}
+ csGeneration++
+ csLast=''
+ nextSections=homeCache.nextSections
+ csPage=homeCache.page
+ csRows=homeCache.rows
+ $('csMore').hidden=homeCache.hideMore
+ $('csList').replaceChildren(make('p','Use Consultar fontes para atualizar a lista.'))
+ reportCS(merge(csRows).length+' título(s) no catálogo.',false)
+ render()
+}
+$('search').addEventListener('input',()=>{if(!$('search').value.trim())resetSearch()})
+document.querySelector('nav button').addEventListener('click',resetSearch)
+for(const id of ['csLang','csType'])$(id).onchange=()=>{homeCache=null;state[id]=$(id).value;refreshCS(csLast)}
 $('csMore').onclick=()=>refreshCS(csLast,csPage+1)
 $('csTerm').onkeydown=e=>{if(e.key==='Enter')$('csRefresh').click()}
 function populateFilter(id,items){
@@ -17,7 +33,12 @@ function populateFilter(id,items){
  $(id).replaceChildren(new Option('Todos',''),...values.map(v=>new Option(v,v)))
  $(id).value=values.includes(state[id])?state[id]:''
 }
-$('csView').onclick=home
+$('csView').onclick=()=>{
+ if(!csLast)return home()
+ mode=0;ongoing=false;focusKey=null
+ document.querySelectorAll('nav button').forEach((b,i)=>b.classList.toggle('active',i===0))
+ $('search').value=csLast;$('prefs').close();render()
+}
 $('csCheck').onclick=()=>panel('sources')
 function reportCS(message,banner=true){
  $('csStatus').textContent=message
@@ -47,13 +68,19 @@ async function refreshCS(term='',page=1){
   const key=c=>JSON.stringify([c.source,c.category,c.title,c.type,c.year])
   const known=new Set(combined.map(key))
   const start=combined.length
+  const following=new Map()
   let consulted=0,empty=0
+  providers.sort((a,b)=>Number(b.name===state.preferredSource)-Number(a.name===state.preferredSource))
   for(const p of providers){
    if(serial!==csGeneration)return
    const line=make('div','','line'),label=make('label',p.name+' · '+p.lang+' · '+(p.plugin?.endsWith('.jar')?'Windows':p.plugin||'Integrado')),box=make('input'),status=make('span')
    box.type='checkbox';box.checked=!state.muted.includes(p.name)
-   box.onchange=()=>{state.muted=state.muted.filter(s=>s!==p.name);if(!box.checked)state.muted.push(p.name);save();refreshCS(term)}
+   box.onchange=()=>{homeCache=null;state.muted=state.muted.filter(s=>s!==p.name);if(!box.checked)state.muted.push(p.name);save();refreshCS(term)}
    label.prepend(box);line.append(label,status);root.append(line)
+   const preferred=state.preferredSource===p.name
+   line.append(make('button',preferred?'Remover prioridade':'Priorizar',preferred?'primary':'',()=>{
+    state.preferredSource=preferred?'':p.name;save();homeCache=null;refreshCS(term)
+   }))
    if(p.cloneUrl)line.append(make('button','Excluir cópia','',()=>{
     state.clones=state.clones.filter(c=>c.name!==p.name);save();refreshCS(term)
    }))
@@ -71,13 +98,16 @@ async function refreshCS(term='',page=1){
    }))
    if(!box.checked)continue
    if(($('csLang').value&&p.lang!==$('csLang').value)||($('csType').value&&!p.types?.includes($('csType').value))){status.textContent='Fora do filtro';continue}
+   if(page>1&&!nextSections.has(p.name)){status.textContent='Sem outras páginas';continue}
    consulted++
    status.textContent='Consultando…'
    reportCS('Consultando '+p.name+'…',!combined.length)
    try{
-    const cards=await csQuery({op:term?'search':'home',id:p.id,term,page,cloneUrl:p.cloneUrl,cloneName:p.name})
+    const cards=await csQuery({op:term?'search':'home',id:p.id,term,page,sections:page>1?nextSections.get(p.name):undefined,cloneUrl:p.cloneUrl,cloneName:p.name})
 
     if(serial!==csGeneration)return
+    const sections=[...new Set(cards.filter(c=>c.more).map(c=>c.section))]
+    if(sections.length)following.set(p.name,sections)
     const newRows=cards.filter(c=>!$('csType').value||c.type===$('csType').value).map(c=>({...c,poster:/^https:\/\//i.test(c.poster)?c.poster:''}))
     status.textContent=newRows.length?newRows.length+' itens':term?'Sem resultados para a busca':cards.length?'Nenhum título no filtro':'A fonte não enviou títulos. Tente uma busca ou outra fonte.'
     if(!newRows.length)empty++
@@ -86,7 +116,9 @@ async function refreshCS(term='',page=1){
    }catch(e){empty++;status.textContent='Falha na consulta · '+e.message}
   }
   if(serial===csGeneration){csPage=page
-   $('csMore').hidden=combined.length===start
+   nextSections=following
+   $('csMore').hidden=!following.size||combined.length===start
+   if(!term)homeCache={rows:combined,page,nextSections,hideMore:$('csMore').hidden}
    csRows=combined;render()
    const count=merge(combined).length
    if(!providers.length){
@@ -101,7 +133,7 @@ async function refreshCS(term='',page=1){
 $('csRefresh').onclick=()=>refreshCS($('csTerm').value.trim())
 async function resolveCS(rows,op){
  const results=await Promise.allSettled(rows.map(r=>r.cs||r.resolve?csQuery({op,ref:r.url}):[r]))
- return results.flatMap((x,i)=>x.status==='fulfilled'?x.value.map(v=>({...v,audio:v.audio||rows[i].audio||''})):[]).filter(r=>!r.web&&(op==='detail'||/^https?:\/\//i.test(r.url)||r.local))
+ return results.flatMap((x,i)=>x.status==='fulfilled'?x.value.map(v=>({...v,provider:rows[i].provider||rows[i].source,audio:v.audio||rows[i].audio||''})):[]).filter(r=>!r.web&&(op==='detail'||/^https?:\/\//i.test(r.url)||r.local))
 }
 async function openCS(j){
  stop()
@@ -173,7 +205,7 @@ async function showInstalled(){
  }catch(e){if(generation===installedGeneration)root.textContent=e.message}
 }
 async function reloadPackages(){
- csGeneration++;csRows=[];render();$('csList').replaceChildren()
+ homeCache=null;csGeneration++;csRows=[];render();$('csList').replaceChildren()
  $('csTerm').value=''
  await showInstalled()
  refreshCS()

@@ -2,7 +2,7 @@ const defaults={parallel:'1',autoBackup:false,preferredAudio:'',accent:'#ff593c'
 for(let [k,v] of Object.entries(defaults))state[k]??=v
 function rank(r){
  let q=quality(r.quality),cap=Number(state.resolution)
- return (cap&&q>cap?-q:q)+(state.preferredAudio&&r.audio===state.preferredAudio?100000:0)
+ return (state.preferredSource&&r.provider===state.preferredSource?50000:0)+(cap&&q>cap?-q:q)+(state.preferredAudio&&r.audio===state.preferredAudio?100000:0)
 }
 const notice=t=>$('msg').textContent=t
 function panel(id){
@@ -127,7 +127,7 @@ $('files').onchange=e=>{
 }
 $('download').onclick=()=>{state.log=[{title:item.title,date:Date.now()},...state.log].slice(0,100);save()}
 $('cleanLog').onclick=()=>{state.log=[];commit()}
-$('clearHistory').onclick=()=>{if(confirm('Apagar histórico e posições de reprodução?')){state.seen={};commit()}}
+$('clearHistory').onclick=()=>{if(confirm('Apagar histórico e posições de reprodução?')){state.seen={};state.cards=Object.fromEntries(Object.entries(state.cards||{}).filter(([k])=>state.fav.includes(k)));commit()}}
 $('backup').onclick=()=>{
  let a=make('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({lume:3,state})],{type:'application/json'}));a.download='Lume-biblioteca.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)
 }

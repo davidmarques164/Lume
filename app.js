@@ -46,11 +46,64 @@ function cover(e,item,shade){
 }
 window.addEventListener('scroll',()=>document.querySelector('header').classList.toggle('scrolled',scrollY>30))
 let shelfObservers=[]
+function progressFor(key,n){
+ const entry=state.seen[key]
+ return entry?.part===n?entry:entry?.episodes?.[n]
+}
+function rememberCard(j){
+ if(!j.cs||j.savedOnly)return
+ state.cards??={}
+ const {title,type,year,poster,category,source,key}=j
+ state.cards[key]={title,type,year,poster,category,source,key}
+}
+function saveProgress(duration,done=false){
+ const previous=state.seen[item.key]
+ const episodes=previous?.episodes||{}
+ if(previous?.part!=null&&!episodes[previous.part]){
+  const {pos,time,duration}=previous
+  episodes[previous.part]={pos,time,duration}
+ }
+ const record={pos,part,time:Date.now(),duration,done}
+ episodes[part]=record
+ if(!state.cards?.[item.key])rememberCard(item)
+ state.seen[item.key]={...record,episodes}
+ save()
+}
+function savedCards(list){
+ const present=new Set(list.map(x=>x.key))
+ for(const [key,c] of Object.entries(state.cards||{})){
+  if(!c||typeof c.title!=='string'||present.has(key)||!(state.seen[key]||state.fav.includes(key)))continue
+  list.push({key,title:c.title,year:c.year,type:c.type,poster:/^https:\/\//i.test(c.poster)?c.poster:'',cs:true,savedOnly:true,parts:new Map(),genres:new Set([c.category||'Biblioteca'])})
+ }
+}
+async function restoreCard(j){
+ const d=$('details'),body=$('detailBody'),heading=make('h2',j.title)
+ body.replaceChildren(heading,make('p','Buscando nas fontes ativas…'));d.dataset.url='';d.showModal()
+ try{
+  const providers=await csQuery({op:'providers'}),rows=[]
+  for(const p of providers){
+   if(!d.open||body.firstChild!==heading)return
+   if(state.muted.includes(p.name))continue
+   try{
+    const found=await csQuery({op:'search',id:p.id,term:j.title,page:1})
+    for(const r of found)if(norm(titleInfo(r).title)===norm(j.title)&&r.type===j.type&&(!j.year||!r.year||String(j.year)===String(r.year)))rows.push({...r,year:j.year||r.year})
+   }catch{}
+  }
+  if(!d.open||body.firstChild!==heading)return
+  const matches=merge(rows)
+  if(matches.length!==1)throw Error(matches.length?'Há obras com o mesmo nome. Use a busca para selecionar o ano.':'Título indisponível nas fontes ativas.')
+  body.lastChild.remove()
+  const restored={...matches[0],key:j.key}
+  if(isSeries(restored))return showSeries(restored)
+  body.append(make('button','Assistir','primary',()=>{d.close();play(restored)}))
+ }catch(e){if(d.open&&body.firstChild===heading)body.lastChild.textContent=e.message}
+}
 function render(){
  for(const observer of shelfObservers)observer.disconnect()
  shelfObservers=[]
  usePrefs()
  let list=merge([...state.rows.filter(r=>!state.muted?.includes(r.source)),...local,...(window.getCSRows?.()||[]),...(activeProvider()?(state.webRows||[]).filter(r=>validPage(r.url)):[]),...(state.demo?samples:[])])
+ if(mode)savedCards(list)
  let term=norm($('search').value)
  list=list.filter(j=>norm([j.title,...j.genres].join(' ')).includes(term)&&(!mode||(mode===1?(ongoing?state.seen[j.key]?.pos:state.fav.includes(j.key)):state.seen[j.key])))
  $('library').hidden=mode!==1;$('favs').classList.toggle('primary',!ongoing);$('progress').classList.toggle('primary',ongoing)
@@ -68,7 +121,7 @@ function render(){
  let summary=j.sample?summaries[Number(j.id.slice(5))]+' Curta experimental sem áudio.':j.description
  if(summary)hero.append(make('p',summary))
  let line=make('div','','line'),fav=state.fav.includes(j.key)
- line.append(make('button',isSeries(j)?'Ver episódios':j.web?'Ver detalhes':seen?.pos&&state.resume?'Continuar':'Assistir','primary',()=>chooseTitle(j)),make('button',fav?'✓  Na minha lista':'+  Minha lista','',()=>{state.fav=fav?state.fav.filter(v=>v!==j.key):[...state.fav,j.key];save();render()}))
+ line.append(make('button',isSeries(j)?'Ver episódios':j.web?'Ver detalhes':seen?.pos&&state.resume?'Continuar':'Assistir','primary',()=>chooseTitle(j)),make('button',fav?'✓  Na minha lista':'+  Minha lista','',()=>{if(!fav)rememberCard(j);state.fav=fav?state.fav.filter(v=>v!==j.key):[...state.fav,j.key];save();render()}))
  let web=[...j.parts.values()].flat().find(r=>r.web)
  if(web&&!j.web&&validPage(web.url))line.append(external(web.url,'Abrir no provedor'))
  hero.append(line)
@@ -98,8 +151,8 @@ function render(){
   for(let item of items){
    let tile=make('button','','tile',()=>{if(isSeries(item))return chooseTitle(item);focusKey=item.key;render();window.scrollTo(0,0)})
    let art=tile;cover(tile,item,false)
-   let n=item.parts.size,k=[...item.parts.values()][0].length
-   if(state.tileInfo!==false)art.append(make('span',n>1?n+' episódios':k===1?'1 fonte':k+' fontes'))
+   let n=item.parts.size,k=[...item.parts.values()][0]?.length||0
+   if(state.tileInfo!==false&&!item.savedOnly)art.append(make('span',n>1?n+' episódios':k===1?'1 fonte':k+' fontes'))
    let s=state.seen[item.key]
    if(s?.pos&&s.duration){let bar=make('progress');bar.value=s.pos/s.duration;art.append(bar)}
    tile.append(make('b',item.title));row.append(tile)
@@ -113,7 +166,16 @@ function home(){document.querySelector('nav button').click();$('prefs').close();
 $('demo').onclick=()=>{state.demo=!state.demo;home()}
 $('clear').onclick=()=>{if(confirm('Remover todas as fontes importadas? Os arquivos originais permanecem no disco.')){local.forEach(r=>URL.revokeObjectURL(r.url));local=[];state.rows=[];state.muted=[];home()}}
 let video,hls,token=0,timer,item,part,options,index,pos=0,attempted,caption
+$('pip').onclick=async()=>{
+ const v=video
+ if(!v)return
+ try{
+  if(document.pictureInPictureElement===v)await document.exitPictureInPicture()
+  else await v.requestPictureInPicture()
+ }catch{if(video===v)$('info').textContent='Janela flutuante indisponível para este vídeo.'}
+}
 function stop(){
+ $('pip').hidden=true
  $('onlineFiles').hidden=true
  resetSubtitle();token++;clearTimeout(timer)
  if(hls){hls.destroy();hls=null}
@@ -123,6 +185,7 @@ function isSeries(j){
  return ['TvSeries','Anime','AsianDrama','Cartoon','OVA'].includes(j.type)||[...j.parts.values()].some(group=>group.some(r=>r.episode!=null))
 }
 function chooseTitle(j){
+ if(j.savedOnly)return restoreCard(j)
  if(j.web){$('details').dataset.url=j.url;return showPage(j)}
  if(isSeries(j))return showSeries(j)
  play(j)
@@ -143,6 +206,10 @@ async function showSeries(j,loaded){
   parts.get(n).push(row)
  }
  body.lastChild.remove()
+ if(!parts.size&&rows.length&&['Anime','Cartoon','OVA'].includes(j.type)){
+  body.append(make('button','Assistir','primary',()=>{dialog.close();play({...j,parts:new Map([[10000,rows]])},true,10000)}))
+  return
+ }
  if(!parts.size){
   body.append(make('p','Nenhum episódio disponível. Confira as fontes ou tente novamente.'),make('button','Tentar novamente','primary',()=>showSeries(j)))
   return
@@ -169,7 +236,8 @@ async function showSeries(j,loaded){
    const meta=[first.minutes?first.minutes+' min':'',...new Set(variants.map(r=>r.audio).filter(Boolean)),count+' fonte'+(count>1?'s':'')]
    if(first.description)info.append(make('span',first.description))
    info.append(make('small',meta.filter(Boolean).join(' · ')))
-   row.append(info,make('strong',state.resume&&old?.part===n&&old.pos?'Continuar':'Assistir'))
+   const progress=progressFor(j.key,n)
+   row.append(info,make('strong',progress?.done?'Rever':state.resume&&progress?.pos?'Continuar':'Assistir'))
    list.append(row)
   }
  }
@@ -191,7 +259,13 @@ function play(j,opened=false,selected=null){
 }
 async function changePart(){
  part=Number($('episode').value)
- let old=state.seen[item.key];pos=state.resume&&old?.part===part?old.pos:0
+ if(caption)URL.revokeObjectURL(caption)
+ caption=null
+ $('download').removeAttribute('href')
+ for(const id of ['download','queueOne','queueAll','tracks','audioTracks'])$(id).hidden=true
+ $('screen').replaceChildren()
+ $('heading').textContent=item.title
+ const old=progressFor(item.key,part);pos=state.resume&&old?.pos||0
  options=[...item.parts.get(part)].filter(r=>!r.web).sort((a,b)=>rank(b)-rank(a))
  if(options.some(r=>r.resolve)){
   stop();const id=token
@@ -200,7 +274,11 @@ async function changePart(){
   const resolved=await resolveCS(options,'links')
   if(id!==token)return
   options=resolved.sort((a,b)=>rank(b)-rank(a))
-  if(!options.length){$('info').textContent='Nenhum link disponível nas fontes consultadas.';return}
+  if(!options.length){
+   $('info').textContent='Nenhum link disponível nas fontes consultadas.'
+   $('screen').append(make('button','Tentar novamente','primary',changePart))
+   return
+  }
  }
  $('heading').textContent=item.title
  $('source').replaceChildren(...options.map((r,i)=>new Option([i+1,r.source,r.audio,qname(quality(r.quality))].filter(Boolean).join(' · '),i)))
@@ -288,9 +366,11 @@ function attempt(i,visited){
  v.onwaiting=()=>{if(id===token&&!v.paused)watch()}
  v.onpause=()=>{if(id===token&&started){clearTimeout(timer);wake()}}
  v.onloadedmetadata=()=>{if(id===token&&pos&&Number.isFinite(v.duration)&&pos<v.duration)v.currentTime=pos}
- v.onplaying=()=>{if(id!==token)return;started=true;wake();clearTimeout(timer);$('info').textContent=(visited.size>1?'Fonte alternativa ativa  ·  ':'Reproduzindo  ·  ')+r.source+'  ('+(i+1)+'/'+options.length+')'}
- v.ontimeupdate=()=>{if(id!==token||!started||v.seeking||!v.currentTime)return;pos=v.currentTime;state.seen[item.key]={pos,part,time:Date.now(),duration:v.duration};save()}
- v.onended=()=>{if(id!==token)return;pos=0;state.seen[item.key]={pos,part,time:Date.now()};save();$('info').textContent='Reprodução concluída';if(state.autoplay&&$('episode').selectedIndex+1<$('episode').options.length){$('episode').selectedIndex++;changePart()}}
+ v.onenterpictureinpicture=()=>{if(id===token)$('pip').textContent='Voltar à janela'}
+ v.onleavepictureinpicture=()=>{if(id===token)$('pip').textContent='Janela flutuante'}
+ v.onplaying=()=>{if(id!==token)return;$('pip').hidden=!document.pictureInPictureEnabled||!v.requestPictureInPicture;$('pip').textContent='Janela flutuante';started=true;wake();clearTimeout(timer);$('info').textContent=(visited.size>1?'Fonte alternativa ativa  ·  ':'Reproduzindo  ·  ')+r.source+'  ('+(i+1)+'/'+options.length+')'}
+ v.ontimeupdate=()=>{if(id!==token||!started||v.seeking||!v.currentTime)return;pos=v.currentTime;saveProgress(v.duration)}
+ v.onended=()=>{if(id!==token)return;pos=0;saveProgress(v.duration,true);$('info').textContent='Reprodução concluída';if(state.autoplay&&$('episode').selectedIndex+1<$('episode').options.length){$('episode').selectedIndex++;changePart()}}
  watch()
  if(stream&&window.Hls&&Hls.isSupported()){
   hls=new Hls();hls.on(Hls.Events.ERROR,(_,e)=>{if(e.fatal)fail()});hls.loadSource(r.url);hls.attachMedia(v)
