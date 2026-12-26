@@ -21,3 +21,17 @@ func TestRoutes(t *testing.T) {
 		}
 	}
 }
+
+func TestPluginGuard(t *testing.T) {
+	for _, origin := range []string{"", "https://invalid.example"} {
+		req := httptest.NewRequest("POST", home+"plugins?op=install", nil)
+		req.Header.Set("X-Lume", "1")
+		req.Header.Set("X-Lume-Confirm", "trusted")
+		req.Header.Set("Origin", origin)
+		res := httptest.NewRecorder()
+		serve(res, req)
+		if res.Code != 403 {
+			t.Fatal(res.Code)
+		}
+	}
+}

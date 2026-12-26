@@ -1,8 +1,15 @@
 const $=id=>document.getElementById(id)
 const make=(tag,text,cls,fn)=>{let e=document.createElement(tag);if(text)e.textContent=text;if(cls)e.className=cls;if(fn)e.onclick=fn;return e}
 let state={rows:[],fav:[],seen:{},demo:true},local=[],mode=0,focusKey,ongoing=false
-try{Object.assign(state,JSON.parse(localStorage.lume2||'{}'))}catch{}
-function save(){try{localStorage.lume2=JSON.stringify(state)}catch{$('msg').textContent='Não foi possível salvar as preferências.'}}
+let profile='main',profiles=[{id:'main',name:'Principal'}]
+try{
+ const stored=JSON.parse(localStorage.lumeProfiles||'[]')
+ if(Array.isArray(stored)&&stored.some(p=>p.id==='main'))profiles=stored
+ profile=profiles.find(p=>p.id===localStorage.lumeActive)?.id||'main'
+}catch{}
+const storeKey=profile==='main'?'lume2':'lume2.'+profile
+try{Object.assign(state,JSON.parse(localStorage[storeKey]||'{}'))}catch{}
+function save(){try{localStorage[storeKey]=JSON.stringify(state)}catch{$('msg').textContent='Não foi possível salvar as preferências.'}}
 const samples=['Horizonte solar','Mundos infinitos','Maré de vidro','Órbita violeta'].map((title,i)=>({title,id:'lume-'+i,category:'Cinema abstrato',source:'Arquivo local',poster:'media/'+(i+1)+'.jpg',url:'media/'+(i+1)+'.mp4',quality:540,year:2026,sample:true}))
 samples.unshift({...samples[0],source:'Teste de falha',url:'media/ausente.mp4'})
 const summaries=[
@@ -28,6 +35,7 @@ function cover(e,item,shade){
 }
 window.addEventListener('scroll',()=>document.querySelector('header').classList.toggle('scrolled',scrollY>30))
 function render(){
+ usePrefs()
  let list=merge([...state.rows.filter(r=>!state.muted?.includes(r.source)),...local,...(window.getCSRows?.()||[]),...(activeProvider()?(state.webRows||[]).filter(r=>validPage(r.url)):[]),...(state.demo?samples:[])])
  let term=norm($('search').value)
  list=list.filter(j=>norm([j.title,...j.genres].join(' ')).includes(term)&&(!mode||(mode===1?(ongoing?state.seen[j.key]?.pos:state.fav.includes(j.key)):state.seen[j.key])))
@@ -76,7 +84,7 @@ function render(){
    let tile=make('button','','tile',()=>{focusKey=item.key;render();window.scrollTo(0,0)})
    let art=tile;cover(tile,item,false)
    let n=item.parts.size,k=[...item.parts.values()][0].length
-   art.append(make('span',n>1?n+' episódios':k===1?'1 fonte':k+' fontes'))
+   if(state.tileInfo!==false)art.append(make('span',n>1?n+' episódios':k===1?'1 fonte':k+' fontes'))
    let s=state.seen[item.key]
    if(s?.pos&&s.duration){let bar=make('progress');bar.value=s.pos/s.duration;art.append(bar)}
    tile.append(make('b',item.title));row.append(tile)
@@ -91,7 +99,7 @@ $('demo').onclick=()=>{state.demo=!state.demo;home()}
 $('clear').onclick=()=>{if(confirm('Remover todas as fontes importadas? Os arquivos originais permanecem no disco.')){local.forEach(r=>URL.revokeObjectURL(r.url));local=[];state.rows=[];state.muted=[];home()}}
 let video,hls,token=0,timer,item,part,options,index,pos=0,attempted,caption
 function stop(){
- token++;clearTimeout(timer)
+ resetSubtitle();token++;clearTimeout(timer)
  if(hls){hls.destroy();hls=null}
  if(video){video.pause();video.removeAttribute('src');video.load();video.remove();video=null}
 }
@@ -125,10 +133,68 @@ async function changePart(){
  $('next').disabled=options.length<2
  attempt(0,new Set())
 }
+function usePrefs(){
+ const root=document.documentElement.style
+ root.setProperty('--columns',Number(state.columns)||4)
+ root.setProperty('--accent',state.accent||'#ff593c')
+ root.setProperty('--caption-color',state.subColor||'white')
+ root.setProperty('--caption-size',(Number(state.subSize)||4)+'vh')
+}
+function vtt(text){
+ text=text.replace(/^\uFEFF/,'').replace(/\r/g,'')
+ if(text.startsWith('WEBVTT'))return text
+ if(!text.includes('-->'))throw Error('Legenda inválida')
+ return 'WEBVTT\n\n'+text.replace(/^(\d\d:\d\d:\d\d),(\d{3})\s*-->\s*(\d\d:\d\d:\d\d),(\d{3})/gm,'$1.$2 --> $3.$4')
+}
+let subtitleObject
+function resetSubtitle(){
+ if(subtitleObject)URL.revokeObjectURL(subtitleObject)
+ subtitleObject=null
+}
+async function selectTrack(){
+ const v=video,sel=$('tracks'),choice=sel.value
+ if(!v)return
+ resetSubtitle()
+ v.querySelector('track[data-lume]')?.remove()
+ if(!choice)return
+ try{
+  let src=caption
+  if(choice!=='local'){
+   const response=await fetch(choice,{credentials:'omit',signal:AbortSignal.timeout(12000)})
+   if(!response.ok)throw Error()
+   const text=vtt(await response.text())
+   if(v!==video||sel.value!==choice)return
+   src=subtitleObject=URL.createObjectURL(new Blob([text],{type:'text/vtt'}))
+  }
+  const track=make('track')
+  track.dataset.lume='1';track.kind='subtitles';track.src=src;track.label=sel.selectedOptions[0].text;track.default=true
+  v.append(track);track.track.mode='showing'
+ }catch{if(v===video)$('info').textContent='Falha ao abrir legenda. Selecione outra ou carregue um arquivo local.'}
+}
 function applyCaption(){
- if(!video||!caption)return
- video.querySelector('track')?.remove()
- let t=make('track');t.kind='subtitles';t.label='Local';t.src=caption;t.default=true;video.append(t);t.track.mode='showing'
+ if(!video)return
+ const sel=$('tracks'),subs=options[index]?.subtitles||[]
+ sel.replaceChildren(new Option('Sem legendas',''))
+ for(const sub of subs)if(/^https:\/\//.test(sub.url))sel.add(new Option(sub.lang,sub.url))
+ if(caption)sel.add(new Option('Arquivo local','local'))
+ sel.hidden=sel.length<2
+ sel.value=caption?'local':state.subLang?subs.find(x=>norm(x.lang).includes(norm(state.subLang)))?.url||'':''
+ sel.onchange=selectTrack
+ selectTrack()
+}
+function audioMenu(v,engine){
+ const sel=$('audioTracks')
+ sel.hidden=true
+ function refresh(){
+  if(v!==video)return
+  const tracks=Array.from(engine?.audioTracks||v.audioTracks||[])
+  sel.hidden=tracks.length<2
+  sel.replaceChildren(...tracks.map((t,i)=>new Option(t.name||t.label||t.lang||t.language||'Faixa '+(i+1),i)))
+  sel.selectedIndex=engine?engine.audioTrack:tracks.findIndex(t=>t.enabled)
+  sel.onchange=()=>{if(engine)engine.audioTrack=sel.selectedIndex;else tracks.forEach((t,i)=>t.enabled=i===sel.selectedIndex)}
+ }
+ v.addEventListener('loadedmetadata',refresh)
+ if(engine)engine.on(Hls.Events.AUDIO_TRACKS_UPDATED,refresh)
 }
 function attempt(i,visited){
  stop();attempted=visited
@@ -155,13 +221,21 @@ function attempt(i,visited){
  if(stream&&window.Hls&&Hls.isSupported()){
   hls=new Hls();hls.on(Hls.Events.ERROR,(_,e)=>{if(e.fatal)fail()});hls.loadSource(r.url);hls.attachMedia(v)
  }else v.src=r.url
- applyCaption()
+ audioMenu(v,hls);applyCaption()
  v.play().catch(e=>{if(id!==token)return;if(e.name==='NotAllowedError'){clearTimeout(timer);$('info').textContent='Pressione reproduzir para continuar.'}else if(e.name!=='AbortError')fail()})
 }
 $('episode').onchange=changePart
 $('source').onchange=()=>attempt(Number($('source').value),new Set())
 $('next').onclick=()=>attempt((index+1)%options.length,new Set())
-$('sub').onchange=e=>{if(e.target.files[0]){if(caption)URL.revokeObjectURL(caption);caption=URL.createObjectURL(e.target.files[0]);applyCaption();e.target.value=''}}
+$('sub').onchange=async e=>{
+ const f=e.target.files[0],v=video;e.target.value=''
+ if(!f)return
+ try{
+  const text=vtt(await f.text());if(v!==video)return
+  if(caption)URL.revokeObjectURL(caption)
+  caption=URL.createObjectURL(new Blob([text],{type:'text/vtt'}));applyCaption()
+ }catch{$('info').textContent='Arquivo de legenda inválido.'}
+}
 const player=$('player')
 let idle,windowed=false
 function full(){

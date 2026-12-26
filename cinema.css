@@ -23,7 +23,7 @@ p{line-height:1.5;color:#eee;margin:0 0 22px;max-width:510px}#hero p{max-width:m
 h2{margin:0;font-size:clamp(19px,1.65vw,30px);letter-spacing:-.02em}
 .rowhead{margin:0 var(--pad) 9px;display:flex;align-items:center;gap:5px}.rowhead h2{margin-right:auto}.rowhead button{padding:0 12px;font-size:24px;line-height:30px}
 .shelf{display:flex;gap:1vw;padding:5px var(--pad) 28px;overflow-x:auto;scroll-snap-type:x proximity;scroll-padding:var(--pad);scrollbar-width:none}
-.tile{position:relative;flex:0 0 calc((100% - 3vw)/4);aspect-ratio:16/9;isolation:isolate;overflow:hidden;border-radius:7px;background:#191a1e;text-align:left;padding:0;scroll-snap-align:start}
+.tile{position:relative;flex:0 0 calc((100% - (var(--columns,4) - 1)*1vw)/var(--columns,4));aspect-ratio:16/9;isolation:isolate;overflow:hidden;border-radius:7px;background:#191a1e;text-align:left;padding:0;scroll-snap-align:start}
 .tile .art{transition:transform .35s}.tile:hover .art,.tile:focus-visible .art{transform:scale(1.07)}
 .tile:after{content:"";position:absolute;inset:0;background:linear-gradient(transparent 26%,#000b);z-index:-1}
 .tile b{position:absolute;bottom:10%;left:6%;right:5%;font-size:clamp(15px,1.45vw,31px);letter-spacing:-.03em;text-shadow:0 1px 6px #000;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -57,3 +57,6 @@ header .primary{background:#141417aa;color:#fff;border:1px solid #ffffff55}heade
 @media(max-width:960px){#library{padding-top:135px}}
 @media(max-width:510px){#library{padding-top:185px}}
 #repos article .line{margin-top:10px}#repos article input{margin:4px 0}#details{width:min(680px,94vw)}#detailBody p{margin:25px 0}#detailBody h2{max-width:78%;margin:10px 0 30px}.episodes{display:grid;gap:8px;margin-top:12px}.episodes a{display:block}.entry progress{position:static;width:100%;height:9px}
+
+video::cue{color:var(--caption-color,white);font-size:var(--caption-size,4vh)}
+#csList .line,#settings{flex-wrap:wrap}#csList .line{margin-block:10px}#installed article{border-bottom:1px solid #ffffff33;padding:12px 0}

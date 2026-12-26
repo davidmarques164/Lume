@@ -1,4 +1,4 @@
-const defaults={autoplay:true,repos:[],muted:[],log:[],autoNext:true,autoFull:true,resume:true,speed:'1',resolution:'0'}
+const defaults={accent:'#ff593c',columns:'4',tileInfo:true,subColor:'white',subSize:'4',subLang:'',autoplay:true,repos:[],muted:[],log:[],autoNext:true,autoFull:true,resume:true,speed:'1',resolution:'0'}
 for(let [k,v] of Object.entries(defaults))state[k]??=v
 function rank(r){
  let q=quality(r.quality),cap=Number(state.resolution)
@@ -8,7 +8,12 @@ const notice=t=>$('msg').textContent=t
 function panel(id){
  for(let pane of $('prefs').querySelectorAll('section'))pane.hidden=pane.id!==id
  for(let b of $('tabs').children)b.classList.toggle('chosen',b.dataset.pane===id)
- notice('');draw()
+ notice('');draw();if(id==='extensions'){
+  showInstalled()
+  if(!state.lietChecked&&!state.repos.some(r=>r.url===lietRepoURL)&&!$('register').disabled){
+   state.lietChecked=true;save();$('liet').click()
+  }
+ }
  if(!$('prefs').open)$('prefs').showModal()
 }
 for(let b of $('tabs').children)b.onclick=()=>panel(b.dataset.pane)
@@ -21,16 +26,18 @@ function entry(root,name){
 }
 function draw(){
  for(let id of ['repos','feeds','log'])$(id).replaceChildren()
+ $('liet').hidden=state.repos.some(r=>r.url===lietRepoURL)
  for(let repo of state.repos){
   let [box,line]=entry('repos',repo.name+' · '+repo.plugins.length)
   if(repo.url)line.append(make('button','Atualizar','',()=>run(()=>importURL(repo.url,true))))
-  line.append(make('button','Remover','',()=>{state.repos=state.repos.filter(x=>x!==repo);if(!state.repos.some(r=>r.plugins.some(supported)))state.webRows=[];commit()}))
+  line.append(make('button','Remover','',()=>{if(repo.url===lietRepoURL)state.lietChecked=true;state.repos=state.repos.filter(x=>x!==repo);if(!state.repos.some(r=>r.plugins.some(supported)))state.webRows=[];commit()}))
   box.append(make('p',repo.url||'Importado de arquivo'))
   for(let p of repo.plugins){
    if(!norm([p.name,p.language,...p.types].join(' ')).includes(norm($('filter').value)))continue
    let block=make('article')
-   block.append(make('b',p.name+' · v'+p.version),make('p',[p.language,...p.types].filter(Boolean).join(' · ')),make('small','Extensão CloudStream detectada. A execução de .cs3 exige o ambiente Android e ainda não está disponível no Lume.'))
+   block.append(make('b',p.name+' · v'+p.version),make('p',[p.language,...p.types].filter(Boolean).join(' · ')),make('small','O suporte no Windows depende das APIs usadas pela extensão.'))
    if(supported(p)){block.lastChild.remove();providerControls(p,block)}
+   if(nativeLume&&/\.cs3(?:[?#]|$)/i.test(p.url))block.append(make('button','Instalar ou atualizar no Windows','primary',()=>run(()=>installCS(p.url,p))))
    box.append(block)
   }
   if(repo.warnings.length)box.append(make('p',repo.warnings.join(' ')))
@@ -43,7 +50,7 @@ function draw(){
  if(!state.rows.length)$('feeds').textContent='Nenhuma fonte remota de vídeo adicionada.'
  for(let x of state.log)entry('log',x.title+' · '+new Date(x.date).toLocaleString('pt-BR'))
  if(!state.log.length)$('log').textContent='Nenhum download solicitado.'
- for(let key of ['autoplay','autoFull','resume','autoNext','speed','resolution']){
+ for(let key of ['accent','columns','tileInfo','subColor','subSize','subLang','autoplay','autoFull','resume','autoNext','speed','resolution']){
   let el=$(key),prop=el.type==='checkbox'?'checked':'value'
   el[prop]=state[key];el.onchange=()=>{state[key]=el[prop];save();render()}
  }
@@ -82,7 +89,7 @@ async function importURL(value,force=false){
  return ingest(JSON.stringify([{title:$('title').value.trim()||u.pathname.split('/').pop()||name,url:u.href}]),'',name)
 }
 async function run(fn){
- let controls=['register','add','sync','files'].map($)
+ let controls=['register','add','sync','files','liet'].map($)
  if(controls[0].disabled)return
  controls.forEach(b=>b.disabled=true);notice('Lendo a fonte…')
  try{
@@ -90,6 +97,7 @@ async function run(fn){
  }catch(e){notice('Falha na leitura. '+e.message+' Verifique o endereço, a conexão e as permissões de acesso do servidor.')}
  finally{controls.forEach(b=>b.disabled=false)}
 }
+$('liet').onclick=()=>run(()=>importURL(lietRepoURL,true))
 $('register').onclick=()=>run(()=>importURL($('repoURL').value,true))
 $('add').onclick=()=>run(()=>importURL($('url').value))
 for(let id of ['url','repoURL','title'])$(id).onkeydown=e=>{if(e.key==='Enter')$(id==='repoURL'?'register':'add').click()}
@@ -134,3 +142,35 @@ render()
 $('favs').onclick=()=>{ongoing=false;render()}
 $('progress').onclick=()=>{ongoing=true;render()}
 $('kind').onchange=render
+function listProfiles(){
+ $('profileSelect').replaceChildren(...profiles.map(p=>new Option(p.name,p.id)))
+ $('profileSelect').value=profile
+ $('deleteProfile').disabled=profile==='main'
+}
+function switchProfile(id){
+ if(processing||jobs.some(j=>j.status==='Na fila')){listProfiles();notice('Conclua os downloads antes de mudar o perfil.');return}
+ localStorage.lumeProfiles=JSON.stringify(profiles)
+ localStorage.lumeActive=id
+ location.reload()
+}
+$('profileSelect').onchange=e=>switchProfile(e.target.value)
+$('newProfile').onclick=()=>{
+ if(processing)return notice('Aguarde o fim dos downloads.')
+ const name=prompt('Nome do novo perfil')?.trim()
+ if(!name)return
+ if(profiles.some(p=>norm(p.name)===norm(name)))return notice('Já existe um perfil com esse nome.')
+ const id=crypto.randomUUID()
+ profiles.push({name,id});switchProfile(id)
+}
+$('editProfile').onclick=()=>{
+ const p=profiles.find(x=>x.id===profile),name=prompt('Nome do perfil',p.name)?.trim()
+ if(!name)return
+ if(profiles.some(x=>x.id!==profile&&norm(x.name)===norm(name)))return notice('Já existe um perfil com esse nome.')
+ p.name=name;localStorage.lumeProfiles=JSON.stringify(profiles);listProfiles()
+}
+$('deleteProfile').onclick=()=>{
+ if(processing||profile==='main'||!confirm('Excluir permanentemente o perfil ativo, sua biblioteca e histórico?'))return
+ profiles=profiles.filter(p=>p.id!==profile)
+ localStorage.removeItem(storeKey);switchProfile('main')
+}
+listProfiles()

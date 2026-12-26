@@ -1,40 +1,77 @@
 // SPDX-License-Identifier: GPL-3.0
 let csRows=[],csGeneration=0
 window.getCSRows=()=>csRows
-const runtime=$('csRuntime')
-runtime.value=state.csRuntime||'jvm'
 async function csQuery(q){
- const res=await fetch('/engine?'+new URLSearchParams({runtime:runtime.value,q:JSON.stringify(q)}),{headers:{'X-Lume':'1'}})
+ const res=await fetch('/engine?'+new URLSearchParams({q:JSON.stringify(q)}),{headers:{'X-Lume':'1'}})
  if(!res.ok)throw Error(await res.text())
  const data=await res.json()
  if(!Array.isArray(data))throw Error(data.error||'Resposta inválida')
  return data
 }
-runtime.onchange=()=>{state.csRuntime=runtime.value;save();csGeneration++;csRows=[];$('csList').replaceChildren();render()}
-async function refreshCS(term=''){
- state.csRuntime=runtime.value;save()
+let csPage=1, csLast=''
+for(const id of ['csLang','csType'])$(id).onchange=()=>{state[id]=$(id).value;refreshCS(csLast)}
+$('csMore').onclick=()=>refreshCS(csLast,csPage+1)
+$('csTerm').onkeydown=e=>{if(e.key==='Enter')$('csRefresh').click()}
+function populateFilter(id,items){
+ const values=[...new Set(items.filter(Boolean))].sort()
+ $(id).replaceChildren(new Option('Todos',''),...values.map(v=>new Option(v,v)))
+ $(id).value=values.includes(state[id])?state[id]:''
+}
+async function refreshCS(term='',page=1){
+ $('csMore').hidden=true
+ csLast=term
+ state.csRuntime='jvm';save()
  const serial=++csGeneration,root=$('csList')
  root.replaceChildren(make('p','Consultando o CloudStream…'))
  try{
   const providers=await csQuery({op:'providers'})
+  for(const c of state.clones||[]){
+   const original=providers.find(p=>p.name===c.original&&p.plugin===c.plugin)
+   if(original)providers.push({...original,name:c.name,cloneUrl:c.url})
+  }
   if(serial!==csGeneration)return
   root.replaceChildren()
   if(!providers.length)root.append(make('p','Nenhum provedor carregado neste núcleo.'))
+  populateFilter('csLang',providers.map(p=>p.lang))
+  populateFilter('csType',providers.flatMap(p=>p.types||[]))
   const rows=[]
   for(const p of providers){
    if(serial!==csGeneration)return
-   const line=make('div','','line'),label=make('label',p.name+' · '+p.lang+' · '+(p.plugin||'Integrado')),box=make('input'),status=make('span')
+   const line=make('div','','line'),label=make('label',p.name+' · '+p.lang+' · '+(p.plugin?.endsWith('.jar')?'Windows':p.plugin||'Integrado')),box=make('input'),status=make('span')
    box.type='checkbox';box.checked=!state.muted.includes(p.name)
    box.onchange=()=>{state.muted=state.muted.filter(s=>s!==p.name);if(!box.checked)state.muted.push(p.name);save();refreshCS(term)}
    label.prepend(box);line.append(label,status);root.append(line)
+   if(p.cloneUrl)line.append(make('button','Excluir cópia','',()=>{
+    state.clones=state.clones.filter(c=>c.name!==p.name);save();refreshCS(term)
+   }))
+   else if(p.url?.startsWith('https://'))line.append(make('button','Clonar','',()=>{
+    const name=prompt('Nome do novo provedor',p.name+' 2')?.trim()
+    if(!name)return
+    if(name.length>80||providers.some(a=>a.name===name))return notice('Escolha outro nome de até 80 caracteres.')
+    const raw=prompt('Endereço HTTPS do provedor compatível',p.url)
+    if(!raw)return
+    try{
+     const url=address(raw)
+     state.clones??=[];state.clones.push({original:p.name,plugin:p.plugin,name,url})
+     save();refreshCS(term)
+    }catch(e){notice(e.message)}
+   }))
    if(!box.checked)continue
+   if(($('csLang').value&&p.lang!==$('csLang').value)||($('csType').value&&!p.types?.includes($('csType').value))){status.textContent='Fora do filtro';continue}
    try{
-    const cards=await csQuery({op:term?'search':'home',id:p.id,term})
+    const cards=await csQuery({op:term?'search':'home',id:p.id,term,page,cloneUrl:p.cloneUrl,cloneName:p.name})
     status.textContent=cards.length+' itens'
-    rows.push(...cards.map(c=>({...c,poster:/^https:\/\//i.test(c.poster)?c.poster:''})))
+    rows.push(...cards.filter(c=>!$('csType').value||c.type===$('csType').value).map(c=>({...c,poster:/^https:\/\//i.test(c.poster)?c.poster:''})))
    }catch(e){status.textContent=e.message}
   }
-  if(serial===csGeneration){csRows=rows;render()}
+  if(serial===csGeneration){csPage=page
+   const combined=page===1?[]:[...csRows]
+   const key=c=>JSON.stringify([c.source,c.category,c.title,c.type,c.year])
+   const known=new Set(combined.map(key))
+   const start=combined.length
+   for(const c of rows)if(!known.has(key(c))){known.add(key(c));combined.push(c)}
+   $('csMore').hidden=combined.length===start
+   csRows=combined;render()}
  }catch(e){if(serial===csGeneration)root.replaceChildren(make('p',e.message))}
 }
 $('csRefresh').onclick=()=>refreshCS($('csTerm').value.trim())
@@ -61,3 +98,66 @@ async function openCS(j){
  play({...j,parts},true)
 }
 if(state.csRuntime)refreshCS()
+
+async function packages(op='',id='',body){
+ const opts={headers:{'X-Lume':'1'}}
+ if(op){opts.method='POST';opts.headers['X-Lume-Confirm']='trusted';opts.body=body}
+ const res=await fetch('/plugins?'+new URLSearchParams({op,id}),opts)
+ if(!res.ok)throw Error(await res.text())
+ return res.json()
+}
+let installedGeneration=0
+async function showInstalled(){
+ const generation=++installedGeneration
+ const root=$('installed')
+ if(!nativeLume)return
+ try{
+  const installed=await packages()
+  if(generation!==installedGeneration)return
+  root.replaceChildren()
+  if(!installed.length)root.append(make('p','Nenhuma extensão instalada no Windows.'))
+  const diagnostics=installed.length?await csQuery({op:'errors'},'jvm'):[]
+  const providers=installed.length?await csQuery({op:'providers'},'jvm'):[]
+  if(generation!==installedGeneration)return
+  for(const p of installed){
+   const box=make('article'),line=make('div','','line'),file=p.id+'.jar'
+   const names=providers.filter(a=>a.plugin===file).map(a=>a.name)
+   const error=diagnostics.find(e=>e.file===file)
+   box.append(make('b',p.name+' · v'+p.version),make('p',!p.enabled?'Desativada':error?'Falha ao carregar · '+error.error:names.join(' · ')||'Sem provedor de catálogo'),line)
+   for(const [task,text] of [[p.enabled?'disable':'enable',p.enabled?'Desativar':'Ativar'],['remove','Desinstalar']]){
+    line.append(make('button',text,'',()=>run(async()=>{
+     if(task==='remove'&&!confirm('Desinstalar '+p.name+'?'))return 'Cancelado.'
+     await packages(task,p.id)
+     await reloadPackages()
+     return 'Extensões atualizadas.'
+    })))
+   }
+   root.append(box)
+  }
+ }catch(e){if(generation===installedGeneration)root.textContent=e.message}
+}
+async function reloadPackages(){
+ csGeneration++;csRows=[];render();$('csList').replaceChildren()
+ await showInstalled()
+}
+async function installCS(input,metadata={}){
+ const remote=typeof input==='string'
+ const name=remote?address(input):input.name
+ if(!confirm('Instalar ou atualizar esta extensão? Ela poderá executar código com as permissões do seu usuário. Continue apenas se confiar na origem.\n\n'+name))return 'Instalação cancelada.'
+ let file=input
+ if(remote){
+  const res=await fetch(name,{credentials:'omit',referrerPolicy:'no-referrer',redirect:'error',signal:AbortSignal.timeout(30000)})
+  if(!res.ok)throw Error('HTTP '+res.status)
+  file=await res.blob()
+ }
+ if(!file.size||file.size>33554432)throw Error('O arquivo deve ter até 32 MB.')
+ await verifyPackage(file,metadata)
+ await packages('install','',file)
+ state.csRuntime='jvm';save()
+ await reloadPackages()
+ return 'Pacote convertido. Confira os provedores em Instaladas e consulte o catálogo em Fontes.'
+}
+$('csFile').onchange=e=>{
+ const file=e.target.files[0];e.target.value=''
+ if(file)run(()=>installCS(file))
+}

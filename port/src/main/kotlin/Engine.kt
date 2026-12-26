@@ -7,6 +7,7 @@ import kotlinx.coroutines.*
 import java.util.Collections
 
 object Engine {
+    val errors=mutableMapOf<String,String>()
     private val references = Collections.synchronizedMap(object : LinkedHashMap<String, Pair<MainAPI,String>>() {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Pair<MainAPI,String>>?) = size > 30000
     })
@@ -19,9 +20,20 @@ object Engine {
         val op = q.path("op").asText()
         val result: Any = withTimeout(30000) {
             when(op) {
-                "providers" -> providers.mapIndexed { i,a -> mapOf("id" to i,"name" to a.name,"lang" to a.lang,"plugin" to a.sourcePlugin?.substringAfterLast('/')) }
+                "errors" -> errors.map { mapOf("file" to it.key,"error" to it.value) }
+                "providers" -> providers.mapIndexed { i,a -> mapOf("id" to i,"name" to a.name,"lang" to a.lang,"url" to a.mainUrl,"types" to a.supportedTypes.map { it.name },"plugin" to a.sourcePlugin?.substringAfterLast('/')) }
                 "home","search" -> {
-                    val api = providers[q.path("id").asInt(-1)]
+                    val original = providers[q.path("id").asInt(-1)]
+                    val api = if (q.hasNonNull("cloneUrl")) {
+                        val uri=java.net.URI(q.path("cloneUrl").asText())
+                        require(uri.scheme=="https" && uri.host!=null && uri.userInfo==null)
+                        original.javaClass.getDeclaredConstructor().newInstance().apply {
+                            sourcePlugin=original.sourcePlugin
+                            name=q.path("cloneName").asText().take(80)
+                            mainUrl=uri.toString().trimEnd('/')
+                            lang=original.lang
+                        }
+                    } else original
                     val page = q.path("page").asInt(1).coerceIn(1,1000)
                     val cards = mutableMapOf<String,String>()
                     fun card(r: SearchResponse, category: String) = mapOf(
@@ -62,12 +74,13 @@ object Engine {
                             else -> error("Formato de título não suportado")
                         }
                     } else {
+                        val subs = Collections.synchronizedList(mutableListOf<Map<String,String>>())
                         val links = Collections.synchronizedList(mutableListOf<Map<String,Any>>())
-                        api.loadLinks(data,false,{}, { l ->
+                        api.loadLinks(data,false,{ sub -> if(sub.url.startsWith("https://"))subs.add(mapOf("lang" to sub.lang, "url" to sub.url)) }, { l ->
                             if(l.url.startsWith("https://") || l.url.startsWith("http://"))
                                 links.add(mapOf("url" to l.url,"source" to (api.name+" · "+l.name),"quality" to l.quality,"hls" to (l.type.name=="M3U8")))
                         })
-                        links
+                        links.map { it + ("subtitles" to subs.toList()) }
                     }
                 }
                 else -> error("Operação inválida")

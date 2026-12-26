@@ -2,6 +2,7 @@ name: CloudStream Windows
 on:
   push:
     branches: [port/cloudstream]
+    paths: [PORT_VERSION]
   workflow_dispatch:
 permissions:
   contents: read
@@ -42,55 +43,50 @@ jobs:
           go build -trimpath -ldflags="-H windowsgui -s -w" -o Lume.exe src/lume.go
           if ($LASTEXITCODE) { exit 1 }
           mkdir bundle
-          Copy-Item android/Conectar.cmd bundle/
+          python port/dex.py bundle
+          if ($LASTEXITCODE) { exit 1 }
+          node tests/liet.js
+          if ($LASTEXITCODE) { exit 1 }
           Copy-Item *.js,*.css,*.html,LICENSE*,NOTICE.md,README.md,media,navegador,Lume.exe -Destination bundle -Recurse
           Copy-Item upstream/port/build/install/port/lib bundle/lib -Recurse
           jlink --add-modules java.se,jdk.httpserver,jdk.crypto.ec,jdk.unsupported,jdk.charsets,jdk.localedata --strip-debug --no-header-files --no-man-pages --output bundle/runtime
           if ($LASTEXITCODE) { exit 1 }
           bundle/runtime/bin/java.exe -cp "bundle/lib/*" lume.MainKt --test
+      - name: Verificar pacote e criar ZIP
+        shell: pwsh
+        run: |
+          $app = Start-Process -FilePath "$PWD/bundle/Lume.exe" -PassThru
+          try {
+            Start-Sleep -Seconds 3
+            $query = [uri]::EscapeDataString('{"op":"providers"}')
+            $r = Invoke-WebRequest "http://127.0.0.1:17642/engine?q=$query" -Headers @{"X-Lume"="1"} -TimeoutSec 30
+            if ($r.Content.Trim() -ne '[]') { throw "Falha no núcleo" }
+          } finally { Stop-Process -Id $app.Id -ErrorAction SilentlyContinue }
+          Compress-Archive -Path bundle/* -DestinationPath Lume-Windows-x64.zip
+          (Get-FileHash Lume-Windows-x64.zip).Hash + '  Lume-Windows-x64.zip' | Set-Content -Encoding ascii SHA256SUMS.txt
       - uses: actions/upload-artifact@v4
         with:
-          name: Lume-CloudStream-experimental
-          path: bundle
-  android:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/checkout@v4
-        with:
-          repository: recloudstream/cloudstream
-          ref: d6bd1ff21d38d8d51acee0215f308f5f2fbf520a
-          path: upstream
-          persist-credentials: false
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: 17
-      - uses: gradle/actions/setup-gradle@v4
-      - run: |
-          python3 android/prepare.py
-          cd upstream
-          bash gradlew :app:assemblePrereleaseDebug --console=plain
-      - uses: actions/upload-artifact@v4
-        with:
-          name: Lume-Android-auxiliar
-          path: upstream/app/build/outputs/apk/prerelease/debug/*.apk
-          if-no-files-found: error
-  preview:
-    needs: [windows, android]
+          name: Lume-Windows
+          path: |
+            Lume-Windows-x64.zip
+            SHA256SUMS.txt
+  release:
+    needs: windows
+    if: github.ref == 'refs/heads/port/cloudstream'
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/download-artifact@v4
         with:
-          path: packages
-      - name: Publicar prévia verificada
-        env:
+          name: Lume-Windows
+      - env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -eu
-          (cd packages/Lume-CloudStream-experimental && zip -qr ../../Lume-Windows-x64.zip .)
-          (cd packages/Lume-Android-auxiliar && zip -qr ../../Lume-Android-auxiliar.zip .)
-          sha256sum *.zip > SHA256SUMS.txt
-          gh release create "port-${GITHUB_SHA:0:8}" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title 'Lume · CloudStream para Windows (experimental)' --notes "Extraia Lume-Windows-x64.zip e abra Lume.exe. O auxiliar Android é opcional e necessário para extensões .cs3 Android. Consulte https://github.com/$GITHUB_REPOSITORY/blob/$GITHUB_SHA/README.md para configuração e limitações. Sem paridade completa ou reprodução externa garantida." Lume-Windows-x64.zip Lume-Android-auxiliar.zip SHA256SUMS.txt
+          v=$(cat PORT_VERSION)
+          sha256sum --check SHA256SUMS.txt
+          gh release create "v$v" --target "$GITHUB_SHA" --prerelease --title "Lume $v · Windows x64" --notes-file PORT_NOTES.md Lume-Windows-x64.zip SHA256SUMS.txt

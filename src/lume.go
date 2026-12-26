@@ -2,9 +2,12 @@
 package main
 
 import (
+	"archive/zip"
 	"bufio"
 	"context"
+	"crypto/sha256"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -29,7 +32,7 @@ const base = "https://www.redecanaishd.win"
 var site = regexp.MustCompile(`^(www\.)?redecanaishd\.(center|win|diy)$`)
 var pathRE = regexp.MustCompile(`^/(filmes|series)/online/[A-Za-z0-9_./%-]+$`)
 var digits = regexp.MustCompile(`^[0-9]{1,10}$`)
-var assets = regexp.MustCompile(`^/(index\.html|app\.js|cloudstream\.js|menus\.js|core\.js|bridge\.js|queue\.js|repositories\.js|cinema\.css|hls\.light\.min\.js|media/([1-4]\.(mp4|jpg)|posters\.png))$`)
+var assets = regexp.MustCompile(`^/(index\.html|app\.js|cloudstream\.js|menus\.js|core\.js|bridge\.js|queue\.js|repositories\.js|cinema\.css|hls\.min\.js|media/([1-4]\.(mp4|jpg)|posters\.png))$`)
 var alive atomic.Int64
 
 func allowed(u *url.URL) bool {
@@ -96,23 +99,198 @@ var engine *exec.Cmd
 var input io.WriteCloser
 var output *bufio.Reader
 
-func queryEngine(body []byte, android bool) ([]byte, error) {
-	if android {
-		c, err := net.DialTimeout("tcp", "127.0.0.1:17649", 2*time.Second)
-		if err != nil {
-			return nil, err
-		}
-		defer c.Close()
-		c.SetDeadline(time.Now().Add(40 * time.Second))
-		if _, err = c.Write(append(body, '\n')); err != nil {
-			return nil, err
-		}
-		return bufio.NewReader(io.LimitReader(c, 16<<20)).ReadBytes('\n')
+type pluginInfo struct {
+	ID        string `json:"id"`
+	Name      string `json:"name"`
+	Class     string `json:"pluginClassName"`
+	Version   int    `json:"version"`
+	Resources bool   `json:"requiresResources"`
+	Enabled   bool   `json:"enabled"`
+}
+
+func manifest(file string) (pluginInfo, error) {
+	var info pluginInfo
+	z, err := zip.OpenReader(file)
+	if err != nil {
+		return info, err
 	}
+	defer z.Close()
+	f, err := z.Open("manifest.json")
+	if err != nil {
+		return info, err
+	}
+	defer f.Close()
+	err = json.NewDecoder(io.LimitReader(f, 65536)).Decode(&info)
+	if err != nil || info.Resources || !regexp.MustCompile(`^[A-Za-z_$][A-Za-z0-9_$.]{1,240}$`).MatchString(info.Class) {
+		return info, fmt.Errorf("Manifesto inválido ou requer recursos Android")
+	}
+	info.ID = fmt.Sprintf("%x", sha256.Sum256([]byte(info.Class)))
+	return info, nil
+}
+func javaPath() string {
+	if runtime.GOOS == "windows" {
+		return filepath.Join("runtime", "bin", "java.exe")
+	}
+	return "java"
+}
+func restartEngine() {
+	if engine != nil {
+		input.Close()
+		engine.Process.Kill()
+		engine.Wait()
+		engine = nil
+	}
+}
+func managePlugins(w http.ResponseWriter, r *http.Request) {
+	kotlinLock.Lock()
+	defer kotlinLock.Unlock()
+	dir := "plugins"
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		http.Error(w, "Sem acesso à pasta de extensões", 500)
+		return
+	}
+	q := r.URL.Query()
+	op := q.Get("op")
+	if r.Method == "POST" {
+		if r.Header.Get("Origin") != "http://"+host || r.Header.Get("X-Lume-Confirm") != "trusted" {
+			http.Error(w, "Acesso negado", 403)
+			return
+		}
+		if op == "install" {
+			temp, err := os.MkdirTemp(dir, "install-")
+			if err != nil {
+				http.Error(w, "Sem espaço", 500)
+				return
+			}
+			defer os.RemoveAll(temp)
+			raw, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 32<<20))
+			if err != nil || os.WriteFile(filepath.Join(temp, "input.cs3"), raw, 0600) != nil {
+				http.Error(w, "Arquivo inválido ou maior que 32 MB", 400)
+				return
+			}
+			src := filepath.Join(temp, "input.cs3")
+			info, err := manifest(src)
+			if err != nil {
+				http.Error(w, "Extensão incompatível ou requer recursos Android", 422)
+				return
+			}
+			z, _ := zip.OpenReader(src)
+			if z == nil {
+				http.Error(w, "Pacote inválido", 400)
+				return
+			}
+			defer z.Close()
+			var size uint64
+			for _, f := range z.File {
+				if f.UncompressedSize64 > 64<<20 || size+f.UncompressedSize64 > 96<<20 {
+					http.Error(w, "Pacote grande demais", 400)
+					return
+				}
+				size += f.UncompressedSize64
+			}
+			out := filepath.Join(temp, "output.jar")
+			ctx, cancel := context.WithTimeout(r.Context(), 60*time.Second)
+			defer cancel()
+			cmd := exec.CommandContext(ctx, javaPath(), "-Xmx512m", "-cp", "dex/lib/*", "com.googlecode.dex2jar.tools.Dex2jarCmd", "-dsn", "-o", out, src)
+			if err = cmd.Run(); err != nil {
+				http.Error(w, "Falha na conversão DEX", 422)
+				return
+			}
+			archive, err := zip.OpenReader(out)
+			if err != nil {
+				http.Error(w, "Conversão incompleta", 422)
+				return
+			}
+			_, err = archive.Open(strings.ReplaceAll(info.Class, ".", "/") + ".class")
+			if err != nil {
+				archive.Close()
+				http.Error(w, "Classe da extensão ausente", 422)
+				return
+			}
+			dest := filepath.Join(temp, "ready.jar")
+			file, err := os.Create(dest)
+			if err != nil {
+				archive.Close()
+				http.Error(w, "Erro de gravação", 500)
+				return
+			}
+			writer := zip.NewWriter(file)
+			for _, f := range archive.File {
+				if f.Name != "manifest.json" {
+					if err = writer.Copy(f); err != nil {
+						break
+					}
+				}
+			}
+			if err == nil {
+				var m io.Writer
+				m, err = writer.Create("manifest.json")
+				if err == nil {
+					err = json.NewEncoder(m).Encode(info)
+				}
+			}
+			archive.Close()
+			if errors.Join(err, writer.Close(), file.Close()) != nil {
+				http.Error(w, "Falha ao montar pacote", 500)
+				return
+			}
+			restartEngine()
+			if os.Rename(dest, filepath.Join(dir, info.ID+".jar")) != nil {
+				http.Error(w, "Não foi possível instalar", 500)
+				return
+			}
+			os.Remove(filepath.Join(dir, info.ID+".off"))
+		} else {
+			id := q.Get("id")
+			if !regexp.MustCompile("^[a-f0-9]{64}$").MatchString(id) {
+				http.Error(w, "ID inválido", 400)
+				return
+			}
+			base := filepath.Join(dir, id)
+			restartEngine()
+			var err error
+			switch op {
+			case "enable":
+				err = os.Rename(base+".off", base+".jar")
+			case "disable":
+				err = os.Rename(base+".jar", base+".off")
+			case "remove":
+				for _, ext := range []string{".jar", ".off"} {
+					if e := os.Remove(base + ext); e != nil && !os.IsNotExist(e) {
+						err = e
+					}
+				}
+			default:
+				http.Error(w, "Operação inválida", 400)
+				return
+			}
+			if err != nil {
+				http.Error(w, "Não foi possível alterar a extensão", 409)
+				return
+			}
+		}
+	}
+	list := []pluginInfo{}
+	entries, _ := os.ReadDir(dir)
+	for _, entry := range entries {
+		ext := filepath.Ext(entry.Name())
+		if ext != ".jar" && ext != ".off" {
+			continue
+		}
+		if info, e := manifest(filepath.Join(dir, entry.Name())); e == nil && entry.Name() == info.ID+ext {
+			info.Enabled = ext == ".jar"
+			list = append(list, info)
+		}
+	}
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(list)
+}
+
+func queryEngine(body []byte) ([]byte, error) {
 	kotlinLock.Lock()
 	defer kotlinLock.Unlock()
 	if engine == nil {
-		cmd := exec.Command(filepath.Join("runtime", "bin", "java.exe"), "-Xmx512m", "-cp", "lib/*", "lume.MainKt")
+		cmd := exec.Command(javaPath(), "-Xmx512m", "-cp", "lib/*", "lume.MainKt")
 		in, err := cmd.StdinPipe()
 		if err != nil {
 			return nil, err
@@ -147,7 +325,7 @@ func serve(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("X-Frame-Options", "DENY")
 	w.Header().Set("Referrer-Policy", "no-referrer")
 	w.Header().Set("Cache-Control", "no-store")
-	if r.Host != host || r.Method != "GET" && r.Method != "HEAD" {
+	if r.Host != host || r.Method != "GET" && r.Method != "HEAD" && !(r.Method == "POST" && r.URL.Path == "/plugins") {
 		http.Error(w, "Acesso negado", 403)
 		return
 	}
@@ -163,6 +341,10 @@ func serve(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Acesso negado", 403)
 		return
 	}
+	if path == "/plugins" {
+		managePlugins(w, r)
+		return
+	}
 	if path == "/engine" {
 		q := r.URL.Query()
 		b := []byte(q.Get("q"))
@@ -170,9 +352,9 @@ func serve(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "Consulta inválida", 400)
 			return
 		}
-		data, err := queryEngine(b, q.Get("runtime") == "android")
+		data, err := queryEngine(b)
 		if err != nil || !json.Valid(data) {
-			http.Error(w, "Núcleo indisponível. Verifique o pacote ou a conexão Android.", 503)
+			http.Error(w, "Núcleo indisponível. Verifique os arquivos da instalação.", 503)
 			return
 		}
 		w.Header().Set("Content-Type", "application/json")

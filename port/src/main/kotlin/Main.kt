@@ -55,19 +55,25 @@ fun main(args:Array<String>) = runBlocking {
         output.println("OK")
         kotlin.system.exitProcess(0)
     } else {
-        object:BasePlugin() {
-            override fun load() { registerMainAPI(com.ninja2.redecanaishd.RedeCanaisHDProvider()) }
-        }.apply { filename="Ninja2 HD"; load() }
         File("plugins").listFiles().orEmpty().filter { it.extension=="jar" }.sortedBy { it.name }.forEach { file ->
             runCatching {
                 val cls=ZipFile(file).use { zip ->
                     mapper.readTree(zip.getInputStream(zip.getEntry("manifest.json"))).get("pluginClassName").asText()
                 }
-                val loader=URLClassLoader(arrayOf(file.toURI().toURL()),BasePlugin::class.java.classLoader)
+                val loader=object:URLClassLoader(arrayOf(file.toURI().toURL()),BasePlugin::class.java.classLoader) {
+                    override fun loadClass(name:String,resolve:Boolean):Class<*> {
+                        if(!name.startsWith(cls.substringBeforeLast('.')+".")) return super.loadClass(name,resolve)
+                        synchronized(getClassLoadingLock(name)) {
+                            val c=findLoadedClass(name) ?: findClass(name)
+                            if(resolve) resolveClass(c)
+                            return c
+                        }
+                    }
+                }
                 val plugin=loader.loadClass(cls).getDeclaredConstructor().newInstance() as BasePlugin
-                plugin.filename=file.absolutePath
+                plugin.filename=file.name
                 plugin.load()
-            }.onFailure { it.printStackTrace() }
+            }.onFailure { Engine.errors[file.name]=it.toString().take(240) }
         }
         APIHolder.initAll()
         val reader=System.`in`.bufferedReader(Charsets.UTF_8)

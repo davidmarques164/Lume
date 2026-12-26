@@ -7,8 +7,8 @@
 <div id="tabs" class="line"><button data-pane="sources">Fontes</button><button data-pane="extensions">Extensões</button><button data-pane="downloads">Downloads</button><button data-pane="config">Configurações</button></div>
 <section id="sources">
 <h2>CloudStream</h2>
-<div class="line"><select id="csRuntime" aria-label="Núcleo"><option value="jvm">Windows · JVM</option><option value="android">Android · extensões .cs3</option></select><input id="csTerm" placeholder="Busca nos provedores" aria-label="Consulta CloudStream"><button id="csRefresh">Consultar fontes</button></div>
-<div id="csList"></div>
+<div class="line"><input id="csTerm" placeholder="Busca nos provedores" aria-label="Consulta CloudStream"><button id="csRefresh">Consultar fontes</button></div>
+<div class="line"><label>Idioma <select id="csLang"><option value="">Todos</option></select></label><label>Conteúdo <select id="csType"><option value="">Todos</option></select></label><button id="csMore" hidden>Carregar mais</button></div><div id="csList"></div>
 <h2>Adicionar fonte</h2>
 <input id="url" placeholder="https://…/repo.json, catálogo, lista ou vídeo" aria-label="URL da fonte">
 <input id="title" placeholder="Título opcional do vídeo" aria-label="Título">
@@ -16,22 +16,30 @@
 <h2>Fontes de vídeo</h2><div id="feeds"></div>
 <div class="line"><button id="demo">Demonstração</button><button id="clear">Remover fontes</button></div>
 </section>
-<section hidden id="extensions"><h2>Repositórios do CloudStream</h2>
+<section hidden id="extensions"><h2>Instaladas no Windows</h2><label class="btn">Instalar arquivo .cs3<input type="file" id="csFile" accept=".cs3" hidden></label><div id="installed"></div><h2>Repositórios do CloudStream</h2>
 <input id="repoURL" placeholder="https://…/repo.json" aria-label="URL do repositório">
-<div class="line"><button class="primary" id="register">Adicionar repositório</button><button id="sync">Atualizar todos</button></div>
+<div class="line"><button class="primary" id="register">Adicionar repositório</button><button id="liet">Adicionar LietRepo</button><button id="sync">Atualizar todos</button></div>
 <h2>Extensões detectadas</h2><input id="filter" type="search" placeholder="Filtrar por nome ou idioma" aria-label="Filtrar extensões"><div id="repos"></div></section>
 <section hidden id="downloads"><h2>Fila de downloads</h2><button id="chooseFolder">Escolher pasta</button><p>No player, abra Opções e selecione Adicionar à fila. Requer arquivo direto com permissão de leitura. Mantenha o Lume aberto.</p><div id="jobs"></div><h2>Histórico de solicitações</h2><div id="log"></div><button id="cleanLog">Limpar registros</button></section>
-<section hidden id="config"><h2>Reprodução</h2>
+<section hidden id="config"><h2>Perfis locais</h2><div class="line"><select id="profileSelect" aria-label="Perfil ativo"></select><button id="newProfile">Criar perfil</button><button id="editProfile">Renomear</button><button id="deleteProfile">Excluir perfil</button></div><p>Histórico e preferências são individuais. Extensões instaladas são compartilhadas.</p><h2>Reprodução</h2>
 <label>Qualidade preferida <select id="resolution"><option value="0">Melhor disponível</option><option value="2160">4K</option><option value="1080">1080p</option><option value="720">720p</option><option value="480">480p</option></select></label>
 <label>Velocidade <select id="speed"><option>0.75</option><option>1</option><option>1.25</option><option>1.5</option><option>2</option></select></label>
 <label><input type="checkbox" id="autoFull"> Tela cheia ao iniciar</label>
 <label><input type="checkbox" id="autoNext"> Trocar de fonte em caso de falha</label>
 <label><input type="checkbox" id="autoplay"> Reproduzir próximo episódio automaticamente</label>
 <label><input type="checkbox" id="resume"> Continuar de onde parou</label>
+<h2>Legendas</h2>
+<label>Idioma preferido <input id="subLang" placeholder="Ex. português" maxlength="36"></label>
+<label>Tamanho <select id="subSize"><option value="3">Pequeno</option><option value="4">Médio</option><option value="5">Grande</option></select></label>
+<label>Cor <select id="subColor"><option value="white">Branco</option><option value="yellow">Amarelo</option><option value="cyan">Ciano</option></select></label>
+<h2>Aparência</h2>
+<label>Títulos por fileira <select id="columns"><option>3</option><option>4</option><option>5</option><option>6</option></select></label>
+<label><input id="tileInfo" type="checkbox"> Mostrar quantidade de fontes e episódios</label>
+<label>Cor de destaque <input type="color" id="accent"></label>
 <h2>Biblioteca e dados</h2>
 <div class="line"><button id="clearHistory">Limpar histórico</button><button id="backup">Exportar biblioteca</button><label class="btn">Restaurar<input hidden id="restore" type="file" accept=".json"></label></div>
 <p>O arquivo exportado contém URLs das fontes, preferências, favoritos, histórico e repositórios. Guarde-o em local privado.</p>
-<h2>Sobre o Lume 0.4.1</h2><a target="_blank" rel="noopener" href="https://github.com/davidmarques164/Lume/releases">Ver atualizações</a></section>
+<h2>Sobre o Lume</h2><a target="_blank" rel="noopener" href="https://github.com/davidmarques164/Lume/releases">Ver atualizações</a></section>
 <p id="msg" role="status"></p></dialog>
-<div id="player" hidden tabindex="-1" role="dialog" aria-label="Reprodução"><div id="screen"></div><div class="hud"><div class="line"><button id="back">← Voltar</button><h2 id="heading"></h2><button id="expand">Tela cheia</button><button id="tools">Opções</button></div><div id="info"></div><div class="line" hidden id="settings"><select id="episode" aria-label="Episódio"></select><select id="source" aria-label="Fonte"></select><button id="next">Trocar fonte</button><label class="btn">Legenda VTT<input hidden type="file" id="sub" accept=".vtt"></label><button id="queueOne">Adicionar à fila</button><button id="queueAll">Baixar episódios</button><a id="download" download target="_blank" rel="noopener">Baixar</a></div></div></div>
-<script src="hls.light.min.js"></script><script src="core.js"></script><script src="repositories.js"></script><dialog id="details"><button class="close" onclick="this.parentNode.close()">Fechar</button><div id="detailBody"></div></dialog><script src="bridge.js"></script><script src="app.js"></script><script src="menus.js"></script><script src="queue.js"></script><script src="cloudstream.js"></script></html>
+<div id="player" hidden tabindex="-1" role="dialog" aria-label="Reprodução"><div id="screen"></div><div class="hud"><div class="line"><button id="back">← Voltar</button><h2 id="heading"></h2><button id="expand">Tela cheia</button><button id="tools">Opções</button></div><div id="info"></div><div class="line" hidden id="settings"><select id="episode" aria-label="Episódio"></select><select id="source" aria-label="Fonte"></select><button id="next">Trocar fonte</button><label class="btn">Legenda VTT ou SRT<input hidden type="file" id="sub" accept=".vtt,.srt"></label><select id="tracks" hidden aria-label="Legendas"></select><select id="audioTracks" hidden aria-label="Áudio"></select><button id="queueOne">Adicionar à fila</button><button id="queueAll">Baixar episódios</button><a id="download" download target="_blank" rel="noopener">Baixar</a></div></div></div>
+<script src="hls.min.js"></script><script src="core.js"></script><script src="repositories.js"></script><dialog id="details"><button class="close" onclick="this.parentNode.close()">Fechar</button><div id="detailBody"></div></dialog><script src="bridge.js"></script><script src="app.js"></script><script src="menus.js"></script><script src="queue.js"></script><script src="cloudstream.js"></script></html>
