@@ -6,17 +6,39 @@ function quality(v){
 }
 const qname=n=>n===400?'':n===2160?'4K':n===0?'Auto':n+'p'
 const norm=t=>String(t??'').normalize('NFD').replace(/\p{M}/gu,'').toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim()
-function merge(rows){
+function titleInfo(r){
+ const title=String(r.title||'').trim()
+ const suffix=title.match(/(?:\s+[-–—]\s*|\s*[\[(]|\s+)(Dublado|Legendado|Dub|Leg|Dual Áudio|Dual Audio)[\])]?$/iu)
+ const audio=r.audio||(suffix?(/^dub/i.test(suffix[1])?'Dublado':/^leg/i.test(suffix[1])?'Legendado':'Dual áudio'):'')
+ const clean=suffix?title.slice(0,suffix.index).trim()||title:title
+ return {...r,title:clean,audio}
+}
+function partNumber(r){
+ const s=r.season==null||r.season===''?1:Number(r.season), e=Number(r.episode||0)
+ return (Number.isInteger(s)&&s>=0?s:1)*10000+(Number.isInteger(e)&&e>=0?e:0)
+}
+function merge(input){
+ const rows=input.map(titleInfo)
+ const years=new Map()
+ const identity=r=>JSON.stringify([types[r.type]||1,norm(r.title),r.edition||''])
+ for(const r of rows)if(!r.id&&r.year){
+  const k=identity(r)
+  if(!years.has(k))years.set(k,new Set())
+  years.get(k).add(String(r.year))
+ }
+
  let map=new Map()
  for(let r of rows){
+  const matches=years.get(identity(r))
+  if(!r.year&&matches?.size===1)r.year=[...matches][0]
   let kind=types[r.type]||1, id=String(r.id||norm(r.title)+'|'+(r.year||'')),key=JSON.stringify([kind,id,r.edition||''])
   if(!map.has(key))map.set(key,{...r,key,parts:new Map(),genres:new Set()})
   let item=map.get(key)
   item.genres.add(r.category||({1:'Filmes',3:'Séries',5:'Animes',8:'Documentários'}[kind]||'Vídeos'))
-  let ep=(Number(r.season)||1)*10000+(Number(r.episode)||0)
+  let ep=partNumber(r)
   if(!item.parts.has(ep))item.parts.set(ep,[])
   let group=item.parts.get(ep)
-  if(!group.some(k=>k.url===r.url))group.push(r)
+  if(!group.some(k=>k.url===r.url&&k.audio===r.audio))group.push(r)
  }
  return [...map.values()]
 }

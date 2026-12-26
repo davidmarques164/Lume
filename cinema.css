@@ -65,3 +65,12 @@ video::cue{color:var(--caption-color,white);font-size:var(--caption-size,4vh)}
 #csBanner button{margin-left:12px}
 #csBanner:not([hidden])+#hero{padding-top:45px}
 @media(max-width:750px){#csBanner{padding-top:170px}}
+
+#detailBody .episodeList{display:grid;gap:10px;margin-top:16px}
+#detailBody .episodeRow{display:flex;align-items:center;gap:16px;text-align:left;border-radius:10px;background:#292a30;padding:16px;width:100%;white-space:normal}
+#detailBody .episodeRow:hover,#detailBody .episodeRow:focus-visible{background:#393b43;outline:2px solid var(--accent)}
+.episodeRow img{width:24%;aspect-ratio:16/9;object-fit:cover;border-radius:5px}
+.episodeRow div{flex:1;min-width:0;overflow-wrap:anywhere}
+.episodeRow span{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-size:14px;color:#ddd;font-weight:400;margin-top:6px}
+.episodeRow small{display:block;color:#ccc;margin-top:6px}
+@media(max-width:540px){.episodeRow img{display:none}#detailBody .episodeRow{padding:12px;gap:8px}}

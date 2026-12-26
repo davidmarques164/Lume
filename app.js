@@ -9,7 +9,18 @@ try{
 }catch{}
 const storeKey=profile==='main'?'lume2':'lume2.'+profile
 try{Object.assign(state,JSON.parse(localStorage[storeKey]||'{}'))}catch{}
-function save(){try{localStorage[storeKey]=JSON.stringify(state)}catch{$('msg').textContent='Não foi possível salvar as preferências.'}}
+let backupDue=0
+function save(){try{
+ localStorage[storeKey]=JSON.stringify(state)
+ if(state.autoBackup&&Date.now()>=backupDue){
+  const key=storeKey+'.backup',prior=JSON.parse(localStorage.getItem(key)||'null')
+  backupDue=(prior?.time||0)+86400000
+  if(Date.now()>=backupDue){
+   const time=Date.now();backupDue=time+86400000
+   try{localStorage.setItem(key,JSON.stringify({time,state}))}catch{$('msg').textContent='Sem espaço para a cópia diária. Exporte a biblioteca.'}
+  }
+ }
+}catch{$('msg').textContent='Não foi possível salvar as preferências.'}}
 const samples=['Horizonte solar','Mundos infinitos','Maré de vidro','Órbita violeta'].map((title,i)=>({title,id:'lume-'+i,category:'Cinema abstrato',source:'Arquivo local',poster:'media/'+(i+1)+'.jpg',url:'media/'+(i+1)+'.mp4',quality:540,year:2026,sample:true}))
 samples.unshift({...samples[0],source:'Teste de falha',url:'media/ausente.mp4'})
 const summaries=[
@@ -34,7 +45,10 @@ function cover(e,item,shade){
  e.append(art)
 }
 window.addEventListener('scroll',()=>document.querySelector('header').classList.toggle('scrolled',scrollY>30))
+let shelfObservers=[]
 function render(){
+ for(const observer of shelfObservers)observer.disconnect()
+ shelfObservers=[]
  usePrefs()
  let list=merge([...state.rows.filter(r=>!state.muted?.includes(r.source)),...local,...(window.getCSRows?.()||[]),...(activeProvider()?(state.webRows||[]).filter(r=>validPage(r.url)):[]),...(state.demo?samples:[])])
  let term=norm($('search').value)
@@ -54,7 +68,7 @@ function render(){
  let summary=j.sample?summaries[Number(j.id.slice(5))]+' Curta experimental sem áudio.':j.description
  if(summary)hero.append(make('p',summary))
  let line=make('div','','line'),fav=state.fav.includes(j.key)
- line.append(make('button',j.web?'Ver detalhes':seen?.pos&&state.resume?'Continuar':'Assistir','primary',()=>{if(j.web){$('details').dataset.url=j.url;showPage(j)}else play(j)}),make('button',fav?'✓  Na minha lista':'+  Minha lista','',()=>{state.fav=fav?state.fav.filter(v=>v!==j.key):[...state.fav,j.key];save();render()}))
+ line.append(make('button',isSeries(j)?'Ver episódios':j.web?'Ver detalhes':seen?.pos&&state.resume?'Continuar':'Assistir','primary',()=>chooseTitle(j)),make('button',fav?'✓  Na minha lista':'+  Minha lista','',()=>{state.fav=fav?state.fav.filter(v=>v!==j.key):[...state.fav,j.key];save();render()}))
  let web=[...j.parts.values()].flat().find(r=>r.web)
  if(web&&!j.web&&validPage(web.url))line.append(external(web.url,'Abrir no provedor'))
  hero.append(line)
@@ -79,9 +93,10 @@ function render(){
    let arrow=make('button',dir<0?'‹':'›','',()=>row.scrollBy({left:dir*row.clientWidth*.85,behavior:'smooth'}))
    arrow.setAttribute('aria-label',dir<0?'Anteriores':'Próximos');head.append(arrow)
   }
-  new ResizeObserver(()=>{for(let b of head.querySelectorAll('button'))b.hidden=row.scrollWidth<=row.clientWidth}).observe(row)
+  const observer=new ResizeObserver(()=>{for(let b of head.querySelectorAll('button'))b.hidden=row.scrollWidth<=row.clientWidth})
+  observer.observe(row);shelfObservers.push(observer)
   for(let item of items){
-   let tile=make('button','','tile',()=>{focusKey=item.key;render();window.scrollTo(0,0)})
+   let tile=make('button','','tile',()=>{if(isSeries(item))return chooseTitle(item);focusKey=item.key;render();window.scrollTo(0,0)})
    let art=tile;cover(tile,item,false)
    let n=item.parts.size,k=[...item.parts.values()][0].length
    if(state.tileInfo!==false)art.append(make('span',n>1?n+' episódios':k===1?'1 fonte':k+' fontes'))
@@ -99,21 +114,80 @@ $('demo').onclick=()=>{state.demo=!state.demo;home()}
 $('clear').onclick=()=>{if(confirm('Remover todas as fontes importadas? Os arquivos originais permanecem no disco.')){local.forEach(r=>URL.revokeObjectURL(r.url));local=[];state.rows=[];state.muted=[];home()}}
 let video,hls,token=0,timer,item,part,options,index,pos=0,attempted,caption
 function stop(){
+ $('onlineFiles').hidden=true
  resetSubtitle();token++;clearTimeout(timer)
  if(hls){hls.destroy();hls=null}
  if(video){video.pause();video.removeAttribute('src');video.load();video.remove();video=null}
 }
-function play(j,opened=false){
+function isSeries(j){
+ return ['TvSeries','Anime','AsianDrama','Cartoon','OVA'].includes(j.type)||[...j.parts.values()].some(group=>group.some(r=>r.episode!=null))
+}
+function chooseTitle(j){
+ if(j.web){$('details').dataset.url=j.url;return showPage(j)}
+ if(isSeries(j))return showSeries(j)
+ play(j)
+}
+async function showSeries(j,loaded){
+ const dialog=$('details'), body=$('detailBody'), heading=make('h2',j.title)
+ dialog.dataset.url=''
+ body.replaceChildren(heading,make('p','Carregando temporadas e episódios…'))
+ if(!dialog.open)dialog.showModal()
+ const sources=[...j.parts.values()].flat()
+ const rows=loaded||await resolveCS(sources,'detail')
+ if(!dialog.open||body.firstChild!==heading)return
+ const parts=new Map()
+ for(const row of rows){
+  if(row.web||row.episode==null&&row.season==null)continue
+  const n=partNumber(row)
+  if(!parts.has(n))parts.set(n,[])
+  parts.get(n).push(row)
+ }
+ body.lastChild.remove()
+ if(!parts.size){
+  body.append(make('p','Nenhum episódio disponível. Confira as fontes ou tente novamente.'),make('button','Tentar novamente','primary',()=>showSeries(j)))
+  return
+ }
+ const sorted=[...parts.keys()].sort((a,b)=>a-b)
+ const seasons=[...new Set(sorted.map(n=>Math.floor(n/10000)))]
+ const select=make('select'),list=make('div','','episodeList'),old=state.seen[j.key]
+ select.setAttribute('aria-label','Temporada')
+ for(const n of seasons)select.add(new Option(n?'Temporada '+n:'Especiais',n))
+ if(parts.has(old?.part))select.value=Math.floor(old.part/10000)
+ else if(seasons.includes(1))select.value='1'
+ function drawSeason(){
+  list.replaceChildren()
+  for(const n of sorted.filter(k=>Math.floor(k/10000)===Number(select.value))){
+   const variants=parts.get(n), first=variants.find(r=>r.episodeName)||variants[0]
+   const row=make('button','','episodeRow',()=>{
+    dialog.close()
+    play({...j,parts},true,n)
+   })
+   const image=variants.find(r=>/^https:\/\//i.test(r.thumbnail))?.thumbnail
+   if(image){const img=make('img');img.alt='';img.loading='lazy';img.src=image;img.onerror=()=>img.remove();row.append(img)}
+   const info=make('div'),count=new Set(variants.map(r=>r.source)).size
+   info.append(make('b','Episódio '+n%10000+(first.episodeName?' · '+first.episodeName:'')))
+   const meta=[first.minutes?first.minutes+' min':'',...new Set(variants.map(r=>r.audio).filter(Boolean)),count+' fonte'+(count>1?'s':'')]
+   if(first.description)info.append(make('span',first.description))
+   info.append(make('small',meta.filter(Boolean).join(' · ')))
+   row.append(info,make('strong',state.resume&&old?.part===n&&old.pos?'Continuar':'Assistir'))
+   list.append(row)
+  }
+ }
+ select.onchange=drawSeason
+ body.append(select,list);drawSeason();dialog.scrollTop=0;select.focus({preventScroll:true})
+}
+function play(j,opened=false,selected=null){
+ if(!opened&&isSeries(j))return chooseTitle(j)
  if(!opened&&[...j.parts.values()].flat().some(r=>r.cs))return openCS(j)
  item=j
  let episodes=[...j.parts.keys()].sort((a,b)=>a-b)
  $('episode').replaceChildren(...episodes.map(n=>new Option('T'+Math.floor(n/10000)+' • Ep. '+n%10000,n)))
  $('episode').hidden=episodes.length===1
  let old=state.seen[j.key]
- $('episode').value=episodes.includes(old?.part)?old.part:episodes[0]
+ $('episode').value=episodes.includes(selected)?selected:episodes.includes(old?.part)?old.part:episodes[0]
  player.hidden=false;document.body.style.overflow='hidden'
  document.querySelector('main').inert=document.querySelector('header').inert=true
- player.focus();windowed=!state.autoFull;if(state.autoFull&&!opened)full();wake();changePart()
+ player.focus();windowed=!state.autoFull;if(state.autoFull&&(!opened||selected!=null))full();wake();changePart()
 }
 async function changePart(){
  part=Number($('episode').value)
@@ -129,7 +203,7 @@ async function changePart(){
   if(!options.length){$('info').textContent='Nenhum link disponível nas fontes consultadas.';return}
  }
  $('heading').textContent=item.title
- $('source').replaceChildren(...options.map((r,i)=>new Option([i+1,r.source,qname(quality(r.quality))].filter(Boolean).join(' · '),i)))
+ $('source').replaceChildren(...options.map((r,i)=>new Option([i+1,r.source,r.audio,qname(quality(r.quality))].filter(Boolean).join(' · '),i)))
  $('next').disabled=options.length<2
  attempt(0,new Set())
 }

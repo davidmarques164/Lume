@@ -27,12 +27,12 @@ import (
 var host = "127.0.0.1:17642"
 var home = "http://" + host + "/"
 
-const base = "https://www.redecanaishd.win"
+const base = "https://www.redecanaishd.host"
 
-var site = regexp.MustCompile(`^(www\.)?redecanaishd\.(center|win|diy)$`)
+var site = regexp.MustCompile(`^(www\.)?redecanaishd\.(center|win|diy|host)$`)
 var pathRE = regexp.MustCompile(`^/(filmes|series)/online/[A-Za-z0-9_./%-]+$`)
 var digits = regexp.MustCompile(`^[0-9]{1,10}$`)
-var assets = regexp.MustCompile(`^/(index\.html|app\.js|cloudstream\.js|menus\.js|core\.js|bridge\.js|queue\.js|repositories\.js|cinema\.css|hls\.min\.js|media/([1-4]\.(mp4|jpg)|posters\.png))$`)
+var assets = regexp.MustCompile(`^/(index\.html|app\.js|cloudstream\.js|accounts\.js|menus\.js|core\.js|bridge\.js|queue\.js|repositories\.js|cinema\.css|hls\.min\.js|media/([1-4]\.(mp4|jpg)|posters\.png))$`)
 var alive atomic.Int64
 
 func allowed(u *url.URL) bool {
@@ -320,12 +320,121 @@ func queryEngine(body []byte) ([]byte, error) {
 	return data, err
 }
 
+type accountQuery struct {
+	Service, Token, Key, User, Title, Language string
+	Page, Season, Episode, FileID              int
+}
+
+func accountRequest(ctx context.Context, a accountQuery) (*http.Request, error) {
+	var target, body string
+	if a.Page < 0 || a.Page > 500 || strings.ContainsAny(a.Token+a.Key, "\r\n") {
+		return nil, fmt.Errorf("entrada inválida")
+	}
+	switch a.Service {
+	case "anilist":
+		target = "https://graphql.anilist.co/"
+		if a.User == "" {
+			return nil, fmt.Errorf("informe o usuário")
+		}
+		data, _ := json.Marshal(map[string]any{"query": `query($name:String!){MediaListCollection(userName:$name,type:ANIME){lists{entries{status progress media{id title{romaji english} startDate{year}}}}}}`, "variables": map[string]string{"name": a.User}})
+		body = string(data)
+	case "mal":
+		if a.Token == "" {
+			return nil, fmt.Errorf("token necessário")
+		}
+		target = fmt.Sprintf("https://api.myanimelist.net/v2/users/@me/animelist?fields=list_status,start_date&limit=100&offset=%d", a.Page*100)
+	case "simkl":
+		if a.Token == "" || a.Key == "" {
+			return nil, fmt.Errorf("token e ID do cliente necessários")
+		}
+		target = "https://api.simkl.com/sync/all-items/"
+	case "subtitles", "subtitleFile":
+		if a.Key == "" {
+			return nil, fmt.Errorf("chave necessária")
+		}
+		target = "https://api.opensubtitles.com/api/v1/"
+		if a.Service == "subtitles" {
+			values := url.Values{"query": {a.Title}, "languages": {a.Language}}
+			if a.Episode > 0 {
+				values.Set("episode_number", fmt.Sprint(a.Episode))
+				values.Set("season_number", fmt.Sprint(a.Season))
+			}
+			target += "subtitles?" + values.Encode()
+		} else {
+			if a.Token == "" || a.FileID < 1 {
+				return nil, fmt.Errorf("token e arquivo necessários")
+			}
+			target += "download"
+			body = fmt.Sprintf(`{"file_id":%d}`, a.FileID)
+		}
+	default:
+		return nil, fmt.Errorf("serviço desconhecido")
+	}
+	method := "GET"
+	if body != "" {
+		method = "POST"
+	}
+	req, err := http.NewRequestWithContext(ctx, method, target, strings.NewReader(body))
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Accept", "application/json")
+	req.Header.Set("User-Agent", "Lume v0.5")
+	if body != "" {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	if a.Token != "" {
+		req.Header.Set("Authorization", "Bearer "+a.Token)
+	}
+	if a.Service == "simkl" {
+		req.Header.Set("simkl-api-key", a.Key)
+	}
+	if strings.HasPrefix(a.Service, "subtitle") {
+		req.Header.Set("Api-Key", a.Key)
+	}
+	return req, nil
+}
+func account(w http.ResponseWriter, r *http.Request) {
+	if r.Method != "POST" || r.Header.Get("Origin") != "http://"+host {
+		http.Error(w, "Acesso negado", 403)
+		return
+	}
+	var a accountQuery
+	if json.NewDecoder(http.MaxBytesReader(w, r.Body, 16384)).Decode(&a) != nil {
+		http.Error(w, "Dados inválidos", 400)
+		return
+	}
+	req, err := accountRequest(r.Context(), a)
+	if err != nil {
+		http.Error(w, err.Error(), 400)
+		return
+	}
+	client := http.Client{Timeout: 20 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	res, err := client.Do(req)
+	if err != nil {
+		http.Error(w, "Serviço indisponível", 502)
+		return
+	}
+	defer res.Body.Close()
+	if res.StatusCode != 200 {
+		http.Error(w, fmt.Sprintf("Serviço retornou HTTP %d", res.StatusCode), 502)
+		return
+	}
+	b, err := io.ReadAll(io.LimitReader(res.Body, 16<<20))
+	if err != nil || !json.Valid(b) {
+		http.Error(w, "Resposta inválida", 502)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Write(b)
+}
+
 func serve(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("X-Frame-Options", "DENY")
 	w.Header().Set("Referrer-Policy", "no-referrer")
 	w.Header().Set("Cache-Control", "no-store")
-	if r.Host != host || r.Method != "GET" && r.Method != "HEAD" && !(r.Method == "POST" && r.URL.Path == "/plugins") {
+	if r.Host != host || r.Method != "GET" && r.Method != "HEAD" && !(r.Method == "POST" && (r.URL.Path == "/plugins" || r.URL.Path == "/account")) {
 		http.Error(w, "Acesso negado", 403)
 		return
 	}
@@ -339,6 +448,10 @@ func serve(w http.ResponseWriter, r *http.Request) {
 	}
 	if r.Header.Get("X-Lume") != "1" || r.Header.Get("Sec-Fetch-Site") == "cross-site" {
 		http.Error(w, "Acesso negado", 403)
+		return
+	}
+	if path == "/account" {
+		account(w, r)
 		return
 	}
 	if path == "/plugins" {

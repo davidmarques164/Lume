@@ -2,7 +2,7 @@ name: CloudStream Windows
 on:
   push:
     branches: [port/cloudstream]
-    paths: [PORT_VERSION, '.github/workflows/port.yml']
+    paths: [PORT_VERSION]
   workflow_dispatch:
 permissions:
   contents: read
@@ -26,6 +26,8 @@ jobs:
         shell: pwsh
         run: |
           Copy-Item port upstream/port -Recurse
+          python port/render/prepare.py upstream
+          if ($LASTEXITCODE) { exit 1 }
           Add-Content upstream/settings.gradle.kts -Value @("", 'include(":port")')
           cd upstream
           .\gradlew.bat :port:installDist --console=plain

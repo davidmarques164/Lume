@@ -1,8 +1,8 @@
-const defaults={accent:'#ff593c',columns:'4',tileInfo:true,subColor:'white',subSize:'4',subLang:'',autoplay:true,repos:[],muted:[],log:[],autoNext:true,autoFull:true,resume:true,speed:'1',resolution:'0'}
+const defaults={parallel:'1',autoBackup:false,preferredAudio:'',accent:'#ff593c',columns:'4',tileInfo:true,subColor:'white',subSize:'4',subLang:'',autoplay:true,repos:[],muted:[],log:[],autoNext:true,autoFull:true,resume:true,speed:'1',resolution:'0'}
 for(let [k,v] of Object.entries(defaults))state[k]??=v
 function rank(r){
  let q=quality(r.quality),cap=Number(state.resolution)
- return cap&&q>cap?-q:q
+ return (cap&&q>cap?-q:q)+(state.preferredAudio&&r.audio===state.preferredAudio?100000:0)
 }
 const notice=t=>$('msg').textContent=t
 function panel(id){
@@ -25,6 +25,9 @@ function entry(root,name){
  line.append(make('b',name));box.append(line);$(root).append(box);return [box,line]
 }
 function draw(){
+ const backup=JSON.parse(localStorage.getItem(storeKey+'.backup')||'null')
+ $('recover').hidden=!backup
+ if(backup)$('recover').textContent='Restaurar cópia de '+new Date(backup.time).toLocaleString('pt-BR')
  for(let id of ['repos','feeds','log'])$(id).replaceChildren()
  $('liet').hidden=state.repos.some(r=>r.url===lietRepoURL)
  for(let repo of state.repos){
@@ -50,9 +53,9 @@ function draw(){
  if(!state.rows.length)$('feeds').textContent='Nenhuma fonte remota de vídeo adicionada.'
  for(let x of state.log)entry('log',x.title+' · '+new Date(x.date).toLocaleString('pt-BR'))
  if(!state.log.length)$('log').textContent='Nenhum download solicitado.'
- for(let key of ['accent','columns','tileInfo','subColor','subSize','subLang','autoplay','autoFull','resume','autoNext','speed','resolution']){
+ for(let key of ['parallel','autoBackup','preferredAudio','accent','columns','tileInfo','subColor','subSize','subLang','autoplay','autoFull','resume','autoNext','speed','resolution']){
   let el=$(key),prop=el.type==='checkbox'?'checked':'value'
-  el[prop]=state[key];el.onchange=()=>{state[key]=el[prop];save();render()}
+  el[prop]=state[key];el.onchange=()=>{state[key]=el[prop];save();render();if(key==="parallel")processQueue();if(key==="autoBackup")draw()}
  }
 }
 $('filter').oninput=draw
@@ -171,6 +174,12 @@ $('editProfile').onclick=()=>{
 $('deleteProfile').onclick=()=>{
  if(processing||profile==='main'||!confirm('Excluir permanentemente o perfil ativo, sua biblioteca e histórico?'))return
  profiles=profiles.filter(p=>p.id!==profile)
- localStorage.removeItem(storeKey);switchProfile('main')
+ localStorage.removeItem(storeKey);localStorage.removeItem(storeKey+".backup");switchProfile('main')
 }
 listProfiles()
+
+$('recover').onclick=()=>{
+ const backup=JSON.parse(localStorage.getItem(storeKey+'.backup')||'null')
+ if(!backup||processing||!confirm('Substituir os dados deste perfil pela cópia local?'))return
+ localStorage.setItem(storeKey,JSON.stringify(backup.state));location.reload()
+}

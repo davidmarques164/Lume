@@ -3,11 +3,11 @@ const nativeLume=location.hostname==='127.0.0.1'&&['17642','17643','17644'].incl
 const providerName='Ninja2 HD'
 const supported=p=>/RedeCanaisHDProvider/i.test(p.name)||/\/RedeCanaisHDProvider\.cs3$/i.test(p.url)
 const activeProvider=()=>(state.repos||[]).some(r=>r.plugins.some(p=>supported(p)&&p.enabled))
-const landing='https://www.redecanaishd.center/'
-function validPage(input){
+const landing='https://www.redecanaishd.host/'
+function validPage(input,episode=false){
  try{
   const u=new URL(input,landing)
-  if(u.protocol==='https:'&&!u.username&&!u.password&&!u.port&&/^(www\.)?redecanaishd\.(win|center|diy)$/.test(u.hostname)&&/^\/(filmes|series)\/online\//.test(u.pathname))return u.origin+u.pathname
+  if(u.protocol==='https:'&&!u.username&&!u.password&&!u.port&&/^(www\.)?redecanaishd\.(win|center|diy|host)$/.test(u.hostname)&&(episode?/^\/episodios\/online\//:/^\/(filmes|series)\/online\//).test(u.pathname))return u.origin+u.pathname
  }catch{}
 }
 function parseHTML(html){
@@ -35,7 +35,7 @@ async function api(op,params={}){
  if(/^\s*\{/.test(text)){
   let data=JSON.parse(text)
   if(data.redirect)throw Error('O site pediu redirecionamento. Abra a página no navegador.')
-  return data.html||data
+  return data.html||data.content||data
  }
  return text
 }
@@ -88,7 +88,7 @@ async function showPage(j){
   let doc=parseHTML(html),desc=doc.querySelector('.sinopse-text')?.textContent||j.description||''
   body.lastChild.textContent=desc||'Reprodução pelo player do provedor.'
   let direct=[...doc.querySelectorAll('video[src],video source[src]')].map(x=>new URL(x.getAttribute('src'),target)).filter(u=>u.protocol==='https:'&&/\.(mp4|webm|m3u8)$/i.test(u.pathname))
-  if(direct.length){
+  if(direct.length&&j.type!=='TvSeries'){
    let sources=direct.map(u=>({...j,web:false,url:u.href}))
    body.append(make('button','Assistir no Lume','primary',()=>{d.close();play({...j,parts:new Map([[10000,sources]])})}))
   }
@@ -112,7 +112,7 @@ async function showPage(j){
    let sect=doc.querySelector('section.vbEpisodes')
    if(!entries.length&&params.season===Number(sect?.dataset.currentSeason||1)&&params.audio===(sect?.dataset.currentAudio||'Dublado'))entries=[...doc.querySelectorAll('li.vbEpisodeCard')].map(li=>({number:li.dataset.number,title:li.dataset.title,url:li.querySelector('a')?.getAttribute('href')}))
    list.replaceChildren()
-   for(let x of entries)if(validPage(x.url))list.append(external(validPage(x.url),'Ep. '+x.number+'  '+(x.title||'')))
+   for(let x of entries)if(validPage(x.url,true))list.append(external(validPage(x.url,true),'Ep. '+x.number+'  '+(x.title||'')))
    if(!list.childElementCount)list.textContent='Consulte os episódios no provedor.'
   }
   select.onchange()

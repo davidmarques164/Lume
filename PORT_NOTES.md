@@ -1,4 +1,6 @@
-Consulta automática e exibição progressiva do catálogo após instalar extensões. A instalação de uma extensão não garante que o servidor dela esteja ativo. Para atualizar, feche o Lume anterior e copie a pasta plugins da instalação anterior para a nova se quiser preservar suas extensões de confiança.
+Ao selecionar uma série, escolha a temporada e o episódio antes de iniciar o player. O modo de tela cheia é ativado ao assistir. Inclui correções para links de episódios do Ninja2 HD, escolha de áudio, fila de downloads simultâneos, cópia local diária opcional e importação experimental de listas.
+
+Para atualizar, encerre o Lume anterior e copie apenas a pasta plugins de confiança para a nova pasta. A aba Início exibe o catálogo. A Biblioteca reúne a lista pessoal e os títulos em andamento.
 
 Extraia o ZIP em uma pasta nova com permissão de gravação e abra Lume.exe. Feche qualquer versão anterior antes de iniciar. O Java está incluído. Requer Edge ou Chrome. Não precisa de celular, ADB ou emulador.
 

@@ -43,7 +43,7 @@ object Engine {
                             is AnimeSearchResponse -> r.year
                             else -> null
                         },
-                        "title" to r.name,"url" to cards.getOrPut(r.url) { ref(api,r.url) },"source" to api.name,
+                        "title" to r.name,"url" to cards.computeIfAbsent(r.url) { ref(api,it) },"source" to api.name,
                         "poster" to r.posterUrl,"type" to r.type?.name,"category" to category,"cs" to true)
                     if(op=="search") api.search(q.path("term").asText(),page)?.items.orEmpty().map { card(it,"Busca") }
                     else {
@@ -76,12 +76,13 @@ object Engine {
                 "detail","links" -> {
                     val (api,data) = requireNotNull(references[q.path("ref").asText()]) { "Atualize o catálogo" }
                     if(op=="detail") {
-                        fun episode(d:String,s:Int?,e:Int?,audio:String="") =
-                            mapOf("url" to ref(api,d),"season" to s,"episode" to e,"source" to (api.name+" "+audio).trim(),"resolve" to true)
+                        fun episode(d:String,s:Int?,e:Int?,audio:String="",info:Episode?=null) =
+                            mapOf("url" to ref(api,d),"season" to s,"episode" to e,"episodeName" to info?.name,"description" to info?.description,"thumbnail" to info?.posterUrl,"minutes" to info?.runTime,"audio" to audio,"source" to api.name.trim(),"resolve" to true)
                         when(val r=api.load(data)) {
+                            is LiveStreamLoadResponse -> listOf(episode(r.dataUrl,null,null))
                             is MovieLoadResponse -> listOf(episode(r.dataUrl,null,null))
-                            is TvSeriesLoadResponse -> r.episodes.mapIndexed { i,e -> episode(e.data,e.season,e.episode ?: i+1) }
-                            is AnimeLoadResponse -> r.episodes.flatMap { (dub,list) -> list.mapIndexed { i,e -> episode(e.data,e.season,e.episode ?: i+1,dub.name) } }
+                            is TvSeriesLoadResponse -> r.episodes.mapIndexed { i,e -> episode(e.data,e.season,e.episode ?: i+1,info=e) }
+                            is AnimeLoadResponse -> r.episodes.flatMap { (dub,list) -> list.mapIndexed { i,e -> episode(e.data,e.season,e.episode ?: i+1,when(dub){ DubStatus.Dubbed -> "Dublado"; DubStatus.Subbed -> "Legendado"; else -> "" },e) } }
                             else -> error("Formato de título não suportado")
                         }
                     } else {

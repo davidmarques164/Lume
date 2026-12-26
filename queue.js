@@ -1,5 +1,5 @@
 const jobs=[]
-let destination,processing=false
+let destination,processing=false,activeJobs=0
 function updateJobs(){
  let root=$('jobs');root.replaceChildren()
  for(let job of jobs){
@@ -10,8 +10,12 @@ function updateJobs(){
    if(job.total)bar.value=job.bytes
    box.append(bar,make('small',(job.bytes/1048576).toFixed(1)+' MB'))
   }
-  if(['Na fila','Baixando'].includes(job.status))line.append(make('button','Cancelar','',()=>{job.status='Cancelado';job.ctrl.abort();updateJobs()}))
-  else line.append(make('button','Remover','',()=>{jobs.splice(jobs.indexOf(job),1);updateJobs()}))
+  if(['Na fila','Baixando'].includes(job.status))line.append(make('button','Cancelar','',()=>{job.closing=job.status==='Baixando';job.status='Cancelado';job.ctrl.abort();updateJobs()}))
+  if(job.status.startsWith('Falha')||job.status==='Cancelado')line.append(make('button','Tentar novamente','',()=>{
+   if(job.closing)return
+   job.ctrl=new AbortController();job.bytes=0;job.status='Na fila';processQueue();updateJobs()
+  }))
+  if(!['Na fila','Baixando'].includes(job.status))line.append(make('button','Remover','',()=>{jobs.splice(jobs.indexOf(job),1);updateJobs()}))
  }
 }
 async function folder(){
@@ -20,13 +24,16 @@ async function folder(){
  $('chooseFolder').textContent='Pasta • '+destination.name
 }
 $('chooseFolder').onclick=()=>folder().catch(e=>notice(e.message))
-async function processQueue(){
- if(processing)return
- processing=true
- try{
-  while(true){
-   const j=jobs.find(x=>x.status==='Na fila')
-   if(!j)break
+function processQueue(){
+ const limit=Math.min(4,Math.max(1,Number(state.parallel)||1))
+ while(activeJobs<limit){
+  const j=jobs.find(x=>x.status==='Na fila')
+  if(!j)break
+  activeJobs++;processing=true
+  processJob(j).finally(()=>{activeJobs--;processing=activeJobs>0;processQueue()})
+ }
+}
+async function processJob(j){
    let handle,writer
    j.status='Baixando';updateJobs()
    try{
@@ -53,11 +60,9 @@ async function processQueue(){
    }catch(e){
     if(writer)await writer.abort().catch(()=>{})
     if(handle)await j.dir.removeEntry(handle.name).catch(()=>{})
-    j.status=j.ctrl.signal.aborted?'Cancelado':'Falha • '+e.message
+    j.closing=false;j.status=j.ctrl.signal.aborted?'Cancelado':'Falha • '+e.message
    }
    updateJobs()
-  }
- }finally{processing=false}
 }
 async function enqueueVideo(r,title){
  if(!r||r.web||/\.m3u8(?:$|\?)/i.test(r.url)||!/^https?:|^blob:|^media\//.test(r.url))return

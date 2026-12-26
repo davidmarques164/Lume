@@ -1,8 +1,10 @@
 package main
 
 import (
+	"context"
 	"net/http/httptest"
 	"net/url"
+	"strings"
 	"testing"
 )
 
@@ -33,5 +35,18 @@ func TestPluginGuard(t *testing.T) {
 		if res.Code != 403 {
 			t.Fatal(res.Code)
 		}
+	}
+}
+
+func TestAccountEndpoints(t *testing.T) {
+	for service, domain := range map[string]string{"anilist": "graphql.anilist.co", "mal": "api.myanimelist.net", "simkl": "api.simkl.com", "subtitles": "api.opensubtitles.com", "subtitleFile": "api.opensubtitles.com"} {
+		q := accountQuery{Service: service, User: "fixture", Token: "session-test", Key: "key-test", FileID: 1}
+		req, err := accountRequest(context.Background(), q)
+		if err != nil || req.URL.Host != domain || req.URL.Scheme != "https" || strings.Contains(req.URL.String(), "session-test") {
+			t.Fatalf("erro em %s", service)
+		}
+	}
+	if _, err := accountRequest(context.Background(), accountQuery{Service: "https://example.org"}); err == nil {
+		t.Fatal("serviço inválido aceito")
 	}
 }

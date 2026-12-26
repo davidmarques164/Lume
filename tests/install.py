@@ -29,6 +29,11 @@ try:
         rows = request('/engine?q=' + quote(json.dumps({'op':'home','id':provider['id']})))
         if not rows or rows[0]['title'] != 'Teste integrado':
             raise RuntimeError(rows)
+        if rows[0]['type'] != 'TvSeries':
+            raise RuntimeError('Série identificada como filme')
+        parts = request('/engine?q=' + quote(json.dumps({'op':'detail','ref':rows[0]['url']})))
+        if [(r['season'],r['episode']) for r in parts] != [(1,1),(1,2)]:
+            raise RuntimeError(parts)
     print('Conversão e registro de dois provedores OK', providers)
 finally:
     if request('/plugins?op=remove&id=' + plugin['id'], b''):

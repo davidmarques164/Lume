@@ -4,7 +4,7 @@
 <main><div id="library" hidden class="line"><button id="favs">Minha lista</button><button id="progress">Continuar assistindo</button><select id="kind" aria-label="Tipo"><option value="">Todos os tipos</option><option value="Movie">Filmes</option><option value="TvSeries">Séries</option><option value="Anime">Animes</option><option value="Documentary">Documentários</option></select></div><div id="csBanner" hidden role="status"></div><section id="hero"></section><div id="catalog"></div></main>
 <dialog id="prefs">
 <button class="close" onclick="this.parentNode.close()">Fechar</button>
-<div id="tabs" class="line"><button data-pane="sources">Fontes</button><button data-pane="extensions">Extensões</button><button data-pane="downloads">Downloads</button><button data-pane="config">Configurações</button></div>
+<div id="tabs" class="line"><button data-pane="sources">Fontes</button><button data-pane="extensions">Extensões</button><button data-pane="downloads">Downloads</button><button data-pane="accounts">Contas</button><button data-pane="config">Configurações</button></div>
 <section id="sources">
 <h2>CloudStream</h2>
 <div class="line"><input id="csTerm" placeholder="Busca nos provedores" aria-label="Consulta CloudStream"><button id="csRefresh">Consultar fontes</button></div>
@@ -20,8 +20,20 @@
 <input id="repoURL" placeholder="https://…/repo.json" aria-label="URL do repositório">
 <div class="line"><button class="primary" id="register">Adicionar repositório</button><button id="liet">Adicionar LietRepo</button><button id="sync">Atualizar todos</button></div>
 <h2>Extensões detectadas</h2><input id="filter" type="search" placeholder="Filtrar por nome ou idioma" aria-label="Filtrar extensões"><div id="repos"></div></section>
-<section hidden id="downloads"><h2>Fila de downloads</h2><button id="chooseFolder">Escolher pasta</button><p>No player, abra Opções e selecione Adicionar à fila. Requer arquivo direto com permissão de leitura. Mantenha o Lume aberto.</p><div id="jobs"></div><h2>Histórico de solicitações</h2><div id="log"></div><button id="cleanLog">Limpar registros</button></section>
+<section hidden id="downloads"><h2>Fila de downloads</h2><label>Downloads simultâneos <select id="parallel"><option>1</option><option>2</option><option>3</option><option>4</option></select></label><button id="chooseFolder">Escolher pasta</button><p>No player, abra Opções e selecione Adicionar à fila. Requer arquivo direto com permissão de leitura. Mantenha o Lume aberto.</p><div id="jobs"></div><h2>Histórico de solicitações</h2><div id="log"></div><button id="cleanLog">Limpar registros</button></section>
+<section hidden id="accounts">
+<h2>Contas e listas</h2>
+<label>Serviço <select id="service"><option value="anilist">AniList</option><option value="mal">MyAnimeList</option><option value="simkl">Simkl</option><option value="subtitles">OpenSubtitles</option></select></label>
+<label id="userLabel">Usuário do AniList <input id="aniUser" autocomplete="off"></label>
+<label id="keyLabel" hidden><span id="keyName"></span><input type="password" id="apiKey" autocomplete="off"></label>
+<label>Token de acesso <input type="password" id="apiToken" placeholder="Não use sua senha" autocomplete="off"></label>
+<p id="accountHelp"></p>
+<div class="line"><button class="primary" id="syncAccount">Importar lista</button><button id="disconnect">Desconectar</button></div>
+<p>As credenciais ficam nesta sessão. As listas importadas ficam no perfil local. Nenhuma alteração é enviada às suas listas externas.</p>
+<div id="accountRows"></div>
+</section>
 <section hidden id="config"><h2>Perfis locais</h2><div class="line"><select id="profileSelect" aria-label="Perfil ativo"></select><button id="newProfile">Criar perfil</button><button id="editProfile">Renomear</button><button id="deleteProfile">Excluir perfil</button></div><p>Histórico e preferências são individuais. Extensões instaladas são compartilhadas.</p><h2>Reprodução</h2>
+<label>Áudio preferido <select id="preferredAudio"><option value="">Qualquer</option><option>Dublado</option><option>Legendado</option><option>Dual áudio</option></select></label>
 <label>Qualidade preferida <select id="resolution"><option value="0">Melhor disponível</option><option value="2160">4K</option><option value="1080">1080p</option><option value="720">720p</option><option value="480">480p</option></select></label>
 <label>Velocidade <select id="speed"><option>0.75</option><option>1</option><option>1.25</option><option>1.5</option><option>2</option></select></label>
 <label><input type="checkbox" id="autoFull"> Tela cheia ao iniciar</label>
@@ -37,9 +49,11 @@
 <label><input id="tileInfo" type="checkbox"> Mostrar quantidade de fontes e episódios</label>
 <label>Cor de destaque <input type="color" id="accent"></label>
 <h2>Biblioteca e dados</h2>
+<label><input type="checkbox" id="autoBackup"> Guardar uma cópia local diária deste perfil</label>
+<button id="recover" hidden>Restaurar cópia local</button>
 <div class="line"><button id="clearHistory">Limpar histórico</button><button id="backup">Exportar biblioteca</button><label class="btn">Restaurar<input hidden id="restore" type="file" accept=".json"></label></div>
 <p>O arquivo exportado contém URLs das fontes, preferências, favoritos, histórico e repositórios. Guarde-o em local privado.</p>
 <h2>Sobre o Lume</h2><a target="_blank" rel="noopener" href="https://github.com/davidmarques164/Lume/releases">Ver atualizações</a></section>
 <p id="msg" role="status"></p></dialog>
-<div id="player" hidden tabindex="-1" role="dialog" aria-label="Reprodução"><div id="screen"></div><div class="hud"><div class="line"><button id="back">← Voltar</button><h2 id="heading"></h2><button id="expand">Tela cheia</button><button id="tools">Opções</button></div><div id="info"></div><div class="line" hidden id="settings"><select id="episode" aria-label="Episódio"></select><select id="source" aria-label="Fonte"></select><button id="next">Trocar fonte</button><label class="btn">Legenda VTT ou SRT<input hidden type="file" id="sub" accept=".vtt,.srt"></label><select id="tracks" hidden aria-label="Legendas"></select><select id="audioTracks" hidden aria-label="Áudio"></select><button id="queueOne">Adicionar à fila</button><button id="queueAll">Baixar episódios</button><a id="download" download target="_blank" rel="noopener">Baixar</a></div></div></div>
-<script src="hls.min.js"></script><script src="core.js"></script><script src="repositories.js"></script><dialog id="details"><button class="close" onclick="this.parentNode.close()">Fechar</button><div id="detailBody"></div></dialog><script src="bridge.js"></script><script src="app.js"></script><script src="menus.js"></script><script src="queue.js"></script><script src="cloudstream.js"></script></html>
+<div id="player" hidden tabindex="-1" role="dialog" aria-label="Reprodução"><div id="screen"></div><div class="hud"><div class="line"><button id="back">← Voltar</button><h2 id="heading"></h2><button id="expand">Tela cheia</button><button id="tools">Opções</button></div><div id="info"></div><div class="line" hidden id="settings"><select id="episode" aria-label="Episódio"></select><select id="source" aria-label="Fonte"></select><button id="next">Trocar fonte</button><label class="btn">Legenda VTT ou SRT<input hidden type="file" id="sub" accept=".vtt,.srt"></label><select id="tracks" hidden aria-label="Legendas"></select><select id="audioTracks" hidden aria-label="Áudio"></select><button id="onlineSub" hidden>OpenSubtitles</button><select id="onlineFiles" hidden aria-label="Escolher legenda para baixar"></select><button id="queueOne">Adicionar à fila</button><button id="queueAll">Baixar episódios</button><a id="download" download target="_blank" rel="noopener">Baixar</a></div></div></div>
+<script src="hls.min.js"></script><script src="core.js"></script><script src="repositories.js"></script><dialog id="details"><button class="close" onclick="this.parentNode.close()">Fechar</button><div id="detailBody"></div></dialog><script src="bridge.js"></script><script src="app.js"></script><script src="menus.js"></script><script src="queue.js"></script><script src="cloudstream.js"></script><script src="accounts.js"></script></html>

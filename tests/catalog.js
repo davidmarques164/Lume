@@ -25,3 +25,8 @@ async function testRepos(){
  console.log('Repositórios OK')
 }
 testRepos().catch(err=>{console.error(err);process.exitCode=1})
+const versions=merge([{...a,title:'Amanhã (Dublado)'},{...a,year:null,title:'Amanhã - Legendado',url:'b'}])
+assert.equal(versions.length,1)
+assert.deepEqual(versions[0].parts.get(10000).map(x=>x.audio),['Dublado','Legendado'])
+assert.equal(merge([a,{...a,year:1995},{...a,year:null}]).length,3)
+assert.equal(merge([{...a,episode:1,season:0},{...a,episode:1,season:1}])[0].parts.size,2)

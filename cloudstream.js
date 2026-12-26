@@ -101,7 +101,7 @@ async function refreshCS(term='',page=1){
 $('csRefresh').onclick=()=>refreshCS($('csTerm').value.trim())
 async function resolveCS(rows,op){
  const results=await Promise.allSettled(rows.map(r=>r.cs||r.resolve?csQuery({op,ref:r.url}):[r]))
- return results.flatMap(x=>x.status==='fulfilled'?x.value:[]).filter(r=>!r.web&&(op==='detail'||/^https?:\/\//i.test(r.url)||r.local))
+ return results.flatMap((x,i)=>x.status==='fulfilled'?x.value.map(v=>({...v,audio:v.audio||rows[i].audio||''})):[]).filter(r=>!r.web&&(op==='detail'||/^https?:\/\//i.test(r.url)||r.local))
 }
 async function openCS(j){
  stop()
@@ -113,9 +113,13 @@ async function openCS(j){
  const rows=await resolveCS([...j.parts.values()].flat(),'detail')
  if(id!==token)return
  if(!rows.length){$('info').textContent='Nenhuma fonte retornou episódios ou filme.';return}
+ if(rows.some(r=>r.episode!=null||r.season!=null)){
+  leave()
+  return showSeries(j,rows)
+ }
  const parts=new Map()
  for(const row of rows){
-  const n=(Number(row.season)||1)*10000+(Number(row.episode)||0)
+  const n=partNumber(row)
   if(!parts.has(n))parts.set(n,[])
   parts.get(n).push(row)
  }
@@ -128,6 +132,9 @@ if(nativeLume){
  }).catch(e=>reportCS('Falha ao verificar as extensões. '+e.message))
 }
 
+$('search').addEventListener('keydown',e=>{
+ if(e.key==='Enter'&&nativeLume){$('csTerm').value=$('search').value;refreshCS($('search').value.trim())}
+})
 async function packages(op='',id='',body){
  const opts={headers:{'X-Lume':'1'}}
  if(op){opts.method='POST';opts.headers['X-Lume-Confirm']='trusted';opts.body=body}
