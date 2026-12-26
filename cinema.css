@@ -60,3 +60,8 @@ header .primary{background:#141417aa;color:#fff;border:1px solid #ffffff55}heade
 
 video::cue{color:var(--caption-color,white);font-size:var(--caption-size,4vh)}
 #csList .line,#settings{flex-wrap:wrap}#csList .line{margin-block:10px}#installed article{border-bottom:1px solid #ffffff33;padding:12px 0}
+
+#csBanner{padding:110px var(--pad) 12px;background:#18191e;color:#eee}
+#csBanner button{margin-left:12px}
+#csBanner:not([hidden])+#hero{padding-top:45px}
+@media(max-width:750px){#csBanner{padding-top:170px}}

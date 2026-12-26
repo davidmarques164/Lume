@@ -35,7 +35,7 @@ object Engine {
                         }
                     } else original
                     val page = q.path("page").asInt(1).coerceIn(1,1000)
-                    val cards = mutableMapOf<String,String>()
+                    val cards = java.util.concurrent.ConcurrentHashMap<String,String>()
                     fun card(r: SearchResponse, category: String) = mapOf(
                         "year" to when(r) {
                             is MovieSearchResponse -> r.year
@@ -47,18 +47,29 @@ object Engine {
                         "poster" to r.posterUrl,"type" to r.type?.name,"category" to category,"cs" to true)
                     if(op=="search") api.search(q.path("term").asText(),page)?.items.orEmpty().map { card(it,"Busca") }
                     else {
-                        var failure: Throwable? = null
-                        val rows = api.mainPage.flatMap { p ->
-                        runCatching {
-                            api.getMainPage(page,MainPageRequest(p.name,p.data,p.horizontalImages))?.items.orEmpty()
-                                .flatMap { group -> group.list.map { card(it,group.name) } }
-                        }.getOrElse { e ->
-                            if(e is CancellationException) throw e
-                            failure=e
-                            emptyList()
+                        val failures=Collections.synchronizedList(mutableListOf<Throwable>())
+                        suspend fun fetch(p:MainPageData):List<Map<String,Any?>> {
+                            return try {
+                                val timeout=api.getMainPageTimeoutMs?.coerceIn(1000L,22000L) ?: 10000L
+                                val groups=withTimeoutOrNull(timeout) {
+                                    api.getMainPage(page, MainPageRequest(p.name,p.data,p.horizontalImages))?.items.orEmpty()
+                                } ?: error("Tempo esgotado em ${p.name}")
+                                groups.flatMap { group -> group.list.map { card(it,group.name) } }
+                            } catch(e:Throwable) {
+                                if(e is CancellationException) throw e
+                                failures.add(e)
+                                emptyList()
+                            }
                         }
+                        val rows=mutableListOf<Map<String,Any?>>()
+                        val start=System.nanoTime()
+                        val delayMs=if(page==1)api.sequentialMainPageDelay else api.sequentialMainPageScrollDelay
+                        for(batch in api.mainPage.ifEmpty { listOf(MainPageData("", "", false)) }.chunked(if(api.sequentialMainPage)1 else 3)){
+                            if(System.nanoTime()-start>16_000_000_000L)break
+                            if(api.sequentialMainPage && batch.first()!=api.mainPage.firstOrNull())delay(delayMs)
+                            rows.addAll(coroutineScope { batch.map { p -> async(Dispatchers.IO){fetch(p)} }.awaitAll().flatten() })
                         }
-                        if(rows.isEmpty()) failure?.let { throw it }
+                        if(rows.isEmpty())failures.firstOrNull()?.let { throw it }
                         rows
                     }
                 }

@@ -25,6 +25,10 @@ try:
     providers = request('/engine?q=' + quote('{"op":"providers"}'))
     if len(providers) != 2 or not plugin['enabled']:
         raise RuntimeError(providers)
+    for provider in providers:
+        rows = request('/engine?q=' + quote(json.dumps({'op':'home','id':provider['id']})))
+        if not rows or rows[0]['title'] != 'Teste integrado':
+            raise RuntimeError(rows)
     print('Conversão e registro de dois provedores OK', providers)
 finally:
     if request('/plugins?op=remove&id=' + plugin['id'], b''):

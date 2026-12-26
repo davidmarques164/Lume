@@ -1,7 +1,7 @@
 <!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Lume • Cinema</title>
 <link rel="stylesheet" href="cinema.css">
 <header><strong>LUME</strong><nav><button class="active">Início</button><button>Biblioteca</button><button>Histórico</button></nav><button id="menu" aria-label="Menu">☰ Menu</button><input id="search" type="search" placeholder="Buscar títulos" aria-label="Buscar"><button id="open" class="primary">+ Fontes</button></header>
-<main><div id="library" hidden class="line"><button id="favs">Minha lista</button><button id="progress">Continuar assistindo</button><select id="kind" aria-label="Tipo"><option value="">Todos os tipos</option><option value="Movie">Filmes</option><option value="TvSeries">Séries</option><option value="Anime">Animes</option><option value="Documentary">Documentários</option></select></div><section id="hero"></section><div id="catalog"></div></main>
+<main><div id="library" hidden class="line"><button id="favs">Minha lista</button><button id="progress">Continuar assistindo</button><select id="kind" aria-label="Tipo"><option value="">Todos os tipos</option><option value="Movie">Filmes</option><option value="TvSeries">Séries</option><option value="Anime">Animes</option><option value="Documentary">Documentários</option></select></div><div id="csBanner" hidden role="status"></div><section id="hero"></section><div id="catalog"></div></main>
 <dialog id="prefs">
 <button class="close" onclick="this.parentNode.close()">Fechar</button>
 <div id="tabs" class="line"><button data-pane="sources">Fontes</button><button data-pane="extensions">Extensões</button><button data-pane="downloads">Downloads</button><button data-pane="config">Configurações</button></div>
@@ -16,7 +16,7 @@
 <h2>Fontes de vídeo</h2><div id="feeds"></div>
 <div class="line"><button id="demo">Demonstração</button><button id="clear">Remover fontes</button></div>
 </section>
-<section hidden id="extensions"><h2>Instaladas no Windows</h2><label class="btn">Instalar arquivo .cs3<input type="file" id="csFile" accept=".cs3" hidden></label><div id="installed"></div><h2>Repositórios do CloudStream</h2>
+<section hidden id="extensions"><h2>Instaladas no Windows</h2><label class="btn">Instalar arquivo .cs3<input type="file" id="csFile" accept=".cs3" hidden></label><div class="line"><span id="csStatus" role="status"></span><button id="csView" hidden>Ver catálogo</button><button id="csCheck">Detalhes das fontes</button></div><div id="installed"></div><h2>Repositórios do CloudStream</h2>
 <input id="repoURL" placeholder="https://…/repo.json" aria-label="URL do repositório">
 <div class="line"><button class="primary" id="register">Adicionar repositório</button><button id="liet">Adicionar LietRepo</button><button id="sync">Atualizar todos</button></div>
 <h2>Extensões detectadas</h2><input id="filter" type="search" placeholder="Filtrar por nome ou idioma" aria-label="Filtrar extensões"><div id="repos"></div></section>

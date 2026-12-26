@@ -17,11 +17,20 @@ function populateFilter(id,items){
  $(id).replaceChildren(new Option('Todos',''),...values.map(v=>new Option(v,v)))
  $(id).value=values.includes(state[id])?state[id]:''
 }
+$('csView').onclick=home
+$('csCheck').onclick=()=>panel('sources')
+function reportCS(message,banner=true){
+ $('csStatus').textContent=message
+ $('csView').hidden=!csRows.length
+ $('csBanner').hidden=!banner||!message
+ $('csBanner').replaceChildren(make('span',message),make('button','Ver fontes','',()=>panel('sources')))
+}
 async function refreshCS(term='',page=1){
  $('csMore').hidden=true
  csLast=term
  state.csRuntime='jvm';save()
  const serial=++csGeneration,root=$('csList')
+ reportCS('Consultando as fontes…')
  root.replaceChildren(make('p','Consultando o CloudStream…'))
  try{
   const providers=await csQuery({op:'providers'})
@@ -34,7 +43,11 @@ async function refreshCS(term='',page=1){
   if(!providers.length)root.append(make('p','Nenhum provedor carregado neste núcleo.'))
   populateFilter('csLang',providers.map(p=>p.lang))
   populateFilter('csType',providers.flatMap(p=>p.types||[]))
-  const rows=[]
+  const combined=page===1?[]:[...csRows]
+  const key=c=>JSON.stringify([c.source,c.category,c.title,c.type,c.year])
+  const known=new Set(combined.map(key))
+  const start=combined.length
+  let consulted=0,empty=0
   for(const p of providers){
    if(serial!==csGeneration)return
    const line=make('div','','line'),label=make('label',p.name+' · '+p.lang+' · '+(p.plugin?.endsWith('.jar')?'Windows':p.plugin||'Integrado')),box=make('input'),status=make('span')
@@ -58,21 +71,32 @@ async function refreshCS(term='',page=1){
    }))
    if(!box.checked)continue
    if(($('csLang').value&&p.lang!==$('csLang').value)||($('csType').value&&!p.types?.includes($('csType').value))){status.textContent='Fora do filtro';continue}
+   consulted++
+   status.textContent='Consultando…'
+   reportCS('Consultando '+p.name+'…',!combined.length)
    try{
     const cards=await csQuery({op:term?'search':'home',id:p.id,term,page,cloneUrl:p.cloneUrl,cloneName:p.name})
-    status.textContent=cards.length+' itens'
-    rows.push(...cards.filter(c=>!$('csType').value||c.type===$('csType').value).map(c=>({...c,poster:/^https:\/\//i.test(c.poster)?c.poster:''})))
-   }catch(e){status.textContent=e.message}
+
+    if(serial!==csGeneration)return
+    const newRows=cards.filter(c=>!$('csType').value||c.type===$('csType').value).map(c=>({...c,poster:/^https:\/\//i.test(c.poster)?c.poster:''}))
+    status.textContent=newRows.length?newRows.length+' itens':term?'Sem resultados para a busca':cards.length?'Nenhum título no filtro':'A fonte não enviou títulos. Tente uma busca ou outra fonte.'
+    if(!newRows.length)empty++
+    for(const c of newRows)if(!known.has(key(c))){known.add(key(c));combined.push(c)}
+    if(newRows.length){csRows=combined;render()}
+   }catch(e){empty++;status.textContent='Falha na consulta · '+e.message}
   }
   if(serial===csGeneration){csPage=page
-   const combined=page===1?[]:[...csRows]
-   const key=c=>JSON.stringify([c.source,c.category,c.title,c.type,c.year])
-   const known=new Set(combined.map(key))
-   const start=combined.length
-   for(const c of rows)if(!known.has(key(c))){known.add(key(c));combined.push(c)}
    $('csMore').hidden=combined.length===start
-   csRows=combined;render()}
- }catch(e){if(serial===csGeneration)root.replaceChildren(make('p',e.message))}
+   csRows=combined;render()
+   const count=merge(combined).length
+   if(!providers.length){
+    const installed=await packages()
+    if(serial===csGeneration)reportCS(installed.some(p=>p.enabled)?'Nenhum provedor de catálogo carregado. Confira as extensões instaladas.':'')
+   }else if(!consulted)reportCS('Nenhuma fonte ativa para os filtros selecionados.')
+   else if(!count)reportCS(term?'Nenhum resultado nas fontes.':'As fontes consultadas não retornaram títulos. Confira os detalhes em Fontes.')
+   else reportCS(count+' título(s) no catálogo.'+(empty?' Fontes sem resultados nesta consulta: '+empty:''),false)
+  }
+ }catch(e){if(serial===csGeneration){root.replaceChildren(make('p',e.message));reportCS('Falha ao consultar as fontes. '+e.message)}}
 }
 $('csRefresh').onclick=()=>refreshCS($('csTerm').value.trim())
 async function resolveCS(rows,op){
@@ -97,7 +121,12 @@ async function openCS(j){
  }
  play({...j,parts},true)
 }
-if(state.csRuntime)refreshCS()
+if(nativeLume){
+ const initial=csGeneration
+ packages().then(list=>{
+  if(initial===csGeneration&&list.some(p=>p.enabled))refreshCS()
+ }).catch(e=>reportCS('Falha ao verificar as extensões. '+e.message))
+}
 
 async function packages(op='',id='',body){
  const opts={headers:{'X-Lume':'1'}}
@@ -138,7 +167,9 @@ async function showInstalled(){
 }
 async function reloadPackages(){
  csGeneration++;csRows=[];render();$('csList').replaceChildren()
+ $('csTerm').value=''
  await showInstalled()
+ refreshCS()
 }
 async function installCS(input,metadata={}){
  const remote=typeof input==='string'
@@ -155,7 +186,7 @@ async function installCS(input,metadata={}){
  await packages('install','',file)
  state.csRuntime='jvm';save()
  await reloadPackages()
- return 'Pacote convertido. Confira os provedores em Instaladas e consulte o catálogo em Fontes.'
+ return 'Extensão instalada. Acompanhe a consulta em Instaladas no Windows.'
 }
 $('csFile').onchange=e=>{
  const file=e.target.files[0];e.target.value=''
