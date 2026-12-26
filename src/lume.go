@@ -191,7 +191,7 @@ func managePlugins(w http.ResponseWriter, r *http.Request) {
 			out := filepath.Join(temp, "output.jar")
 			ctx, cancel := context.WithTimeout(r.Context(), 60*time.Second)
 			defer cancel()
-			cmd := exec.CommandContext(ctx, javaPath(), "-Xmx512m", "-cp", "dex/lib/*", "com.googlecode.dex2jar.tools.Dex2jarCmd", "-dsn", "-o", out, src)
+			cmd := exec.CommandContext(ctx, javaPath(), "-Xmx512m", "-cp", "dex/lib/*", "com.googlecode.dex2jar.tools.Dex2jarCmd", "-dsn", "-cf", "-o", out, src)
 			if err = cmd.Run(); err != nil {
 				http.Error(w, "Falha na conversão DEX", 422)
 				return

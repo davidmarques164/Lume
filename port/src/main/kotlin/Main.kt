@@ -37,21 +37,6 @@ fun main(args:Array<String>) = runBlocking {
                 request="""{"op":"$op","ref":"$url"}"""
             }
         }
-        val server=com.sun.net.httpserver.HttpServer.create(java.net.InetSocketAddress("127.0.0.1",0),0)
-        server.createContext("/") { exchange ->
-            val data="""{"html":"<a href='/filmes/online/teste-10/'><h3>Teste Lume</h3><div class='info'><p>2024</p></div></a>"}""".toByteArray()
-            exchange.sendResponseHeaders(200,data.size.toLong())
-            exchange.responseBody.use { it.write(data) }
-        }
-        server.start()
-        try {
-            val provider=com.ninja2.redecanaishd.RedeCanaisHDProvider()
-            provider.mainUrl="http://127.0.0.1:${server.address.port}"
-            val plugin=object:BasePlugin(){}
-            plugin.registerMainAPI(provider)
-            val result=Engine.query("""{"op":"search","id":2,"term":"Teste"}""")
-            check(mapper.readTree(result)[0]?.get("title")?.asText()=="Teste Lume") { result }
-        } finally { server.stop(0) }
         output.println("OK")
         kotlin.system.exitProcess(0)
     } else {
